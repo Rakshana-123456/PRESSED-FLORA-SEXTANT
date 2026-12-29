@@ -40,6 +40,8 @@
     contaminatedTimer: 0,
     timeLeft: null, // seconds (null on Level 1 tutorial)
     timedOut: false,
+    maxMoves: null, // move budget (null on Level 1 tutorial)
+    outOfMoves: false,
     // Easy tutorial progress (Level 1)
     tutorial: {
       moved: false,
@@ -278,20 +280,34 @@
         ? ["straight", "corner", "tee", "corner", "straight"]
         : ["straight", "corner", "tee", "cross", "tee", "corner"];
 
+    // Place locked stone/barnacle obstacles on higher levels
+    const obstacles = new Set();
+    if (state.level === 2) {
+      obstacles.add("2,2");
+    } else if (state.level >= 3) {
+      obstacles.add("2,2");
+      obstacles.add("3,3");
+      obstacles.add("1,4");
+    }
+
     for (let row = 0; row < size; row++) {
       for (let col = 0; col < size; col++) {
         const key = `${row},${col}`;
         const charge = charges.get(key) || null;
-        let type = railPool[(row * 3 + col * 5 + state.level) % railPool.length];
+        const isObstacle = !charge && obstacles.has(key);
+        let type = isObstacle
+          ? "obstacle"
+          : railPool[(row * 3 + col * 5 + state.level) % railPool.length];
         if (charge && row === 0 && col === 0) type = "root";
         else if (charge && row === maxIdx && col === maxIdx) type = "bloom";
 
-        const rotation = Math.floor(Math.random() * 4);
+        const rotation = isObstacle ? 0 : Math.floor(Math.random() * 4);
         tiles.push({
           row,
           col,
           type,
           charge,
+          obstacle: isObstacle,
           rotation,
           angle: (rotation * Math.PI) / 2,
         });
@@ -318,12 +334,14 @@
     state.dangerSpawnTimer = 3.5;
     state.contaminatedTimer = 0;
     state.timedOut = false;
+    state.outOfMoves = false;
     state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : 60;
+    state.maxMoves = state.level === 1 ? null : state.level === 2 ? 18 : 24;
     if (timerEl) {
       timerEl.textContent = state.timeLeft === null ? "∞" : `${Math.ceil(state.timeLeft)}s`;
     }
     levelEl.textContent = String(state.level);
-    movesEl.textContent = String(state.moves);
+    movesEl.textContent = state.maxMoves === null ? "0" : `0/${state.maxMoves}`;
     resizeCanvas();
     evaluateRails();
   }
@@ -459,11 +477,17 @@
     }
 
     const tile = getTileAtPointer(event.clientX, event.clientY);
-    if (!tile) return;
+    if (!tile || tile.obstacle || state.timedOut || state.outOfMoves) return;
 
     tile.rotation += 1;
     state.moves += 1;
-    movesEl.textContent = String(state.moves);
+    movesEl.textContent =
+      state.maxMoves === null ? String(state.moves) : `${state.moves}/${state.maxMoves}`;
+    if (state.maxMoves !== null && state.moves >= state.maxMoves && state.validationStatus !== "success") {
+      state.outOfMoves = true;
+      state.validationStatus = "failure";
+      statusEl.textContent = "Out of moves! Press R or click Reset to try again.";
+    }
     evaluateRails();
   }
 
@@ -523,9 +547,10 @@
       if (c.x > 1.2) c.x = -0.2;
     }
 
-    // Moving shoals
+    // Moving shoals (faster on higher levels)
+    const speedBoost = 1 + (state.level - 1) * 0.28;
     for (const s of state.shoals) {
-      s.x += s.speed * s.dir * dt;
+      s.x += s.speed * speedBoost * s.dir * dt;
       if (s.dir > 0 && s.x > 1.18) s.x = -0.18;
       if (s.dir < 0 && s.x < -0.18) s.x = 1.18;
     }
@@ -601,10 +626,11 @@
     }
 
     // Spore-drift contamination update & collision with sextant
+    const sporeBoost = 1 + (state.level - 1) * 0.35;
     const sx = state.sextant.x * state.viewport.width;
     const sy = state.sextant.y * state.viewport.height;
     for (const sp of state.spores) {
-      sp.x += sp.vx * dt;
+      sp.x += sp.vx * sporeBoost * dt;
       if (sp.x > 1.12) sp.x = -0.12;
       if (sp.x < -0.12) sp.x = 1.12;
 
@@ -1020,6 +1046,28 @@
     ctx.fill();
     ctx.stroke();
 
+    // Locked stone/barnacle obstacle tile
+    if (tile.obstacle) {
+      ctx.fillStyle = "rgba(116, 122, 114, 0.92)";
+      ctx.strokeStyle = "#4f554e";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-half, -half, inner, inner, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(235, 232, 224, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-half * 0.45, -half * 0.45);
+      ctx.lineTo(half * 0.45, half * 0.45);
+      ctx.moveTo(half * 0.45, -half * 0.45);
+      ctx.lineTo(-half * 0.45, half * 0.45);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
     // Rotate connecting rail / stem artwork
     ctx.rotate(tile.angle);
     ctx.strokeStyle = isConflict ? "#c93b3b" : "#3f7a58";
@@ -1181,6 +1229,10 @@
 
     if (state.timedOut) {
       text = "⏱ TIME EXPIRED — Press R or Reset to retry";
+      bg = "rgba(166, 42, 42, 0.92)";
+      border = "rgba(255, 200, 190, 0.95)";
+    } else if (state.outOfMoves) {
+      text = "✖ OUT OF MOVES — Press R or Reset to retry";
       bg = "rgba(166, 42, 42, 0.92)";
       border = "rgba(255, 200, 190, 0.95)";
     } else if (state.contaminatedTimer > 0) {
