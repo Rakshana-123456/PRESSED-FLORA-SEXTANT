@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pressed Flora — Botanical Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-wrapper">
+    <header class="hud">
+      <div class="hud-title">Pressed Flora</div>
+      <div class="hud-stats">
+        <span>Level: <strong id="level">1</strong></span>
+        <span>Moves: <strong id="moves">0</strong></span>
+      </div>
+      <button id="reset-btn" type="button">Reset</button>
+    </header>
+
+    <main class="canvas-container">
+      <canvas id="gameCanvas" aria-label="Botanical Puzzle Game Canvas"></canvas>
+    </main>
+
+    <footer class="hud-footer">
+      <p id="status-text">Rotate tiles to connect the roots to the bloom.</p>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
