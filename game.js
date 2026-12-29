@@ -16,6 +16,19 @@
   const nextBtn = document.getElementById("next-btn");
   const bossBtn = document.getElementById("boss-btn");
   const audioBtn = document.getElementById("audio-btn");
+  const menuBtn = document.getElementById("menu-btn");
+  const mainMenuEl = document.getElementById("main-menu");
+  const menuHomeEl = document.getElementById("menu-home");
+  const menuPlayBtn = document.getElementById("menu-play");
+  const menuLevelsBtn = document.getElementById("menu-levels");
+  const menuInstructionsBtn = document.getElementById("menu-instructions");
+  const menuSettingsBtn = document.getElementById("menu-settings");
+  const menuExitBtn = document.getElementById("menu-exit");
+  const menuPanelLevels = document.getElementById("menu-panel-levels");
+  const menuPanelInstructions = document.getElementById("menu-panel-instructions");
+  const menuPanelSettings = document.getElementById("menu-panel-settings");
+  const menuPanelExit = document.getElementById("menu-panel-exit");
+  const settingsAudioToggle = document.getElementById("settings-audio-toggle");
   const puShieldBtn = document.getElementById("pu-shield");
   const puSlowBtn = document.getElementById("pu-slow");
   const puCleanseBtn = document.getElementById("pu-cleanse");
@@ -104,10 +117,30 @@
 
   function toggleAudio() {
     audio.enabled = !audio.enabled;
-    if (audioBtn) {
-      audioBtn.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
-    }
+    const label = audio.enabled ? "Sound: On" : "Sound: Off";
+    if (audioBtn) audioBtn.textContent = label;
+    if (settingsAudioToggle) settingsAudioToggle.textContent = label;
     if (audio.enabled) playButtonSound();
+  }
+
+  function showMenuPanel(panel) {
+    [menuHomeEl, menuPanelLevels, menuPanelInstructions, menuPanelSettings, menuPanelExit].forEach(
+      (el) => {
+        if (el) el.classList.add("hidden");
+      }
+    );
+    if (panel) panel.classList.remove("hidden");
+  }
+
+  function openMainMenu() {
+    if (mainMenuEl) {
+      mainMenuEl.classList.remove("hidden");
+      showMenuPanel(menuHomeEl);
+    }
+  }
+
+  function closeMainMenu() {
+    if (mainMenuEl) mainMenuEl.classList.add("hidden");
   }
 
   // --- Game & Scene State ---
@@ -1744,6 +1777,57 @@
       });
     }
     if (audioBtn) audioBtn.addEventListener("click", toggleAudio);
+    if (settingsAudioToggle) settingsAudioToggle.addEventListener("click", toggleAudio);
+    if (menuBtn) {
+      menuBtn.addEventListener("click", () => {
+        playButtonSound();
+        openMainMenu();
+      });
+    }
+    if (menuPlayBtn) {
+      menuPlayBtn.addEventListener("click", () => {
+        playButtonSound();
+        closeMainMenu();
+      });
+    }
+    if (menuLevelsBtn) {
+      menuLevelsBtn.addEventListener("click", () => {
+        playButtonSound();
+        showMenuPanel(menuPanelLevels);
+      });
+    }
+    if (menuInstructionsBtn) {
+      menuInstructionsBtn.addEventListener("click", () => {
+        playButtonSound();
+        showMenuPanel(menuPanelInstructions);
+      });
+    }
+    if (menuSettingsBtn) {
+      menuSettingsBtn.addEventListener("click", () => {
+        playButtonSound();
+        showMenuPanel(menuPanelSettings);
+      });
+    }
+    if (menuExitBtn) {
+      menuExitBtn.addEventListener("click", () => {
+        playButtonSound();
+        showMenuPanel(menuPanelExit);
+      });
+    }
+    document.querySelectorAll(".back-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playButtonSound();
+        showMenuPanel(menuHomeEl);
+      });
+    });
+    document.querySelectorAll("[data-level]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playButtonSound();
+        state.level = Number(btn.getAttribute("data-level")) || 1;
+        resetLevel();
+        closeMainMenu();
+      });
+    });
     if (puShieldBtn) {
       puShieldBtn.addEventListener("click", () => {
         playButtonSound();

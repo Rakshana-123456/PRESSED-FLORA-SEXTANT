@@ -12,6 +12,7 @@
       <div class="hud-top">
         <div class="hud-title">Pressed Flora · Conservatory</div>
         <div class="hud-actions">
+          <button id="menu-btn" type="button" class="btn-secondary">Menu</button>
           <button id="audio-btn" type="button" class="btn-secondary">Sound: On</button>
           <button id="boss-btn" type="button" class="btn-boss">Boss</button>
           <button id="next-btn" type="button">Next Level</button>
@@ -54,6 +55,60 @@
 
     <main class="canvas-container">
       <canvas id="gameCanvas" aria-label="Glass Conservatory Botanical Puzzle Canvas"></canvas>
+
+      <!-- Main Menu Overlay -->
+      <div id="main-menu" class="menu-overlay" role="dialog" aria-modal="true" aria-label="Main Menu">
+        <div class="menu-card">
+          <h1 class="menu-title">Pressed Flora</h1>
+          <p class="menu-subtitle">Glass Conservatory · Botanical Sextant Puzzle</p>
+
+          <div id="menu-home" class="menu-buttons">
+            <button id="menu-play" type="button" class="menu-btn primary">▶ Play</button>
+            <button id="menu-levels" type="button" class="menu-btn">◈ Level Selection</button>
+            <button id="menu-instructions" type="button" class="menu-btn">? Instructions</button>
+            <button id="menu-settings" type="button" class="menu-btn">⚙ Settings</button>
+            <button id="menu-exit" type="button" class="menu-btn exit">✕ Exit</button>
+          </div>
+
+          <div id="menu-panel-levels" class="menu-panel hidden">
+            <h2>Select Level</h2>
+            <div class="level-grid">
+              <button type="button" class="menu-btn" data-level="1">1 · Tutorial</button>
+              <button type="button" class="menu-btn" data-level="2">2 · Conservatory</button>
+              <button type="button" class="menu-btn" data-level="3">3 · Grand Reef</button>
+              <button type="button" class="menu-btn boss" data-level="4">4 · Boss Apex</button>
+            </div>
+            <button type="button" class="menu-btn back-btn">← Back</button>
+          </div>
+
+          <div id="menu-panel-instructions" class="menu-panel hidden">
+            <h2>Instructions</h2>
+            <ul class="instructions-list">
+              <li><strong>Move Sextant:</strong> Drag with mouse or press <code>WASD</code> / Arrow keys.</li>
+              <li><strong>Rotate Sextant:</strong> Scroll wheel or press <code>Q</code> / <code>E</code>.</li>
+              <li><strong>Align:</strong> Press <code>Space</code> / <code>Enter</code> to snap to the sun beacon.</li>
+              <li><strong>Rail Rule:</strong> Rotate tiles so opposite charges (<code>+</code> / <code>−</code>) connect and identical charges never share the same rail.</li>
+              <li><strong>Hazards:</strong> Avoid drifting spore clouds and temporary danger zones.</li>
+            </ul>
+            <button type="button" class="menu-btn back-btn">← Back</button>
+          </div>
+
+          <div id="menu-panel-settings" class="menu-panel hidden">
+            <h2>Settings</h2>
+            <div class="setting-row">
+              <span>Background Music &amp; SFX</span>
+              <button id="settings-audio-toggle" type="button" class="menu-btn small">Sound: On</button>
+            </div>
+            <button type="button" class="menu-btn back-btn">← Back</button>
+          </div>
+
+          <div id="menu-panel-exit" class="menu-panel hidden">
+            <h2>Thanks for Playing!</h2>
+            <p class="menu-subtitle">You may now close this browser tab or return to the conservatory.</p>
+            <button type="button" class="menu-btn back-btn primary">← Return to Menu</button>
+          </div>
+        </div>
+      </div>
     </main>
 
     <footer class="hud-footer">
