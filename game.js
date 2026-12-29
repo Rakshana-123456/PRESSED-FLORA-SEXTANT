@@ -6,6 +6,7 @@
 
   const levelEl = document.getElementById("level");
   const movesEl = document.getElementById("moves");
+  const timerEl = document.getElementById("timer");
   const statusEl = document.getElementById("status-text");
   const resetBtn = document.getElementById("reset-btn");
   const nextBtn = document.getElementById("next-btn");
@@ -32,6 +33,13 @@
     validationStatus: "pending", // "pending" | "success" | "failure"
     detectedNode: null,
     collisionPulse: 0,
+    // Spore-drift contamination, temporary danger zones & timed challenges
+    spores: [],
+    dangerZones: [],
+    dangerSpawnTimer: 3,
+    contaminatedTimer: 0,
+    timeLeft: null, // seconds (null on Level 1 tutorial)
+    timedOut: false,
     // Easy tutorial progress (Level 1)
     tutorial: {
       moved: false,
@@ -89,6 +97,15 @@
       laneOffset: (i % 6) / 6,
       phase: i * 0.9,
       size: 1.5 + (i % 3) * 0.9,
+    }));
+
+    // Drifting spore-contamination clouds
+    state.spores = Array.from({ length: 6 }, (_, i) => ({
+      x: (i * 0.19 + 0.1) % 1,
+      y: 0.28 + (i % 3) * 0.22,
+      vx: (i % 2 === 0 ? 1 : -1) * (0.032 + (i % 3) * 0.012),
+      r: 14 + (i % 3) * 5,
+      phase: i * 1.7,
     }));
   }
 
@@ -297,6 +314,14 @@
     state.tutorial.safeLane = false;
     state.tutorial.startX = 0.5;
     state.tutorial.startY = 0.22;
+    state.dangerZones = [];
+    state.dangerSpawnTimer = 3.5;
+    state.contaminatedTimer = 0;
+    state.timedOut = false;
+    state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : 60;
+    if (timerEl) {
+      timerEl.textContent = state.timeLeft === null ? "∞" : `${Math.ceil(state.timeLeft)}s`;
+    }
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
     resizeCanvas();
@@ -573,6 +598,48 @@
       if (distMoved > 0.04) state.tutorial.moved = true;
       if (state.sextant.aligned) state.tutorial.nodeAligned = true;
       if (state.allValid && state.connectedOppositePairs >= 1) state.tutorial.safeLane = true;
+    }
+
+    // Spore-drift contamination update & collision with sextant
+    const sx = state.sextant.x * state.viewport.width;
+    const sy = state.sextant.y * state.viewport.height;
+    for (const sp of state.spores) {
+      sp.x += sp.vx * dt;
+      if (sp.x > 1.12) sp.x = -0.12;
+      if (sp.x < -0.12) sp.x = 1.12;
+
+      const px = sp.x * state.viewport.width;
+      const py = (sp.y + Math.sin(state.time * 1.3 + sp.phase) * 0.03) * state.viewport.height;
+      if (Math.hypot(sx - px, sy - py) < sp.r + 28) {
+        state.contaminatedTimer = 1.8;
+      }
+    }
+    state.contaminatedTimer = Math.max(0, state.contaminatedTimer - dt);
+
+    // Temporary danger zones on higher levels (Level 2+)
+    if (state.level >= 2 && !state.timedOut) {
+      state.dangerSpawnTimer -= dt;
+      if (state.dangerSpawnTimer <= 0 && state.dangerZones.length < 2) {
+        const col = Math.floor(Math.random() * state.gridSize);
+        const row = Math.floor(Math.random() * state.gridSize);
+        state.dangerZones.push({ row, col, ttl: 5.5, maxTtl: 5.5 });
+        state.dangerSpawnTimer = 4.5;
+      }
+      for (let i = state.dangerZones.length - 1; i >= 0; i--) {
+        state.dangerZones[i].ttl -= dt;
+        if (state.dangerZones[i].ttl <= 0) state.dangerZones.splice(i, 1);
+      }
+    }
+
+    // Timed alignment challenge countdown (Level 2+)
+    if (state.timeLeft !== null && !state.timedOut && state.validationStatus !== "success") {
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+      if (timerEl) timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+      if (state.timeLeft <= 0) {
+        state.timedOut = true;
+        state.validationStatus = "failure";
+        statusEl.textContent = "Time's up! Click Reset or press R to retry the timed alignment.";
+      }
     }
   }
 
@@ -1067,13 +1134,60 @@
     }
   }
 
+  // --- Spore-Drift Contamination & Temporary Danger Zones ---
+  function drawHazards(w, h) {
+    // Temporary danger zones on the puzzle board
+    const { x: bx, y: by, cellSize } = state.board;
+    for (const dz of state.dangerZones) {
+      const alpha = Math.min(1, dz.ttl / 1.5);
+      const cx = bx + dz.col * cellSize + cellSize / 2;
+      const cy = by + dz.row * cellSize + cellSize / 2;
+      const r = cellSize * 0.44 * (0.94 + Math.sin(state.time * 7) * 0.06);
+
+      ctx.save();
+      ctx.globalAlpha = 0.55 * alpha;
+      ctx.fillStyle = "rgba(196, 92, 62, 0.35)";
+      ctx.strokeStyle = "#e05a3e";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Floating spore-drift contamination clouds
+    for (const sp of state.spores) {
+      const px = sp.x * w;
+      const py = (sp.y + Math.sin(state.time * 1.3 + sp.phase) * 0.03) * h;
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, sp.r);
+      grad.addColorStop(0, "rgba(168, 118, 186, 0.55)");
+      grad.addColorStop(0.6, "rgba(218, 178, 120, 0.28)");
+      grad.addColorStop(1, "rgba(168, 118, 186, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // --- Clear Success / Failure / Node Detection Banner ---
   function drawFeedbackBanner(w) {
     let text = null;
     let bg = "rgba(36, 64, 52, 0.78)";
     let border = "rgba(201, 166, 107, 0.9)";
 
-    if (state.validationStatus === "failure") {
+    if (state.timedOut) {
+      text = "⏱ TIME EXPIRED — Press R or Reset to retry";
+      bg = "rgba(166, 42, 42, 0.92)";
+      border = "rgba(255, 200, 190, 0.95)";
+    } else if (state.contaminatedTimer > 0) {
+      text = "☣ SPORE CONTAMINATION — Move sextant clear!";
+      bg = "rgba(116, 58, 134, 0.9)";
+      border = "rgba(232, 196, 245, 0.95)";
+    } else if (state.validationStatus === "failure") {
       text = "⚠ RAIL CONFLICT — Identical charges share a rail";
       bg = "rgba(176, 48, 48, 0.88)";
       border = "rgba(255, 198, 190, 0.9)";
@@ -1266,6 +1380,7 @@
     drawBotanicals(w, h);
     drawMotes(w, h);
     drawPuzzleTable();
+    drawHazards(w, h);
     drawSextant();
     drawTutorialCard(w, h);
     drawFeedbackBanner(w);
