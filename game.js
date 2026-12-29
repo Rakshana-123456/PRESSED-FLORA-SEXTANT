@@ -31,6 +31,14 @@
     validationStatus: "pending", // "pending" | "success" | "failure"
     detectedNode: null,
     collisionPulse: 0,
+    // Easy tutorial progress (Level 1)
+    tutorial: {
+      moved: false,
+      nodeAligned: false,
+      safeLane: false,
+      startX: 0.5,
+      startY: 0.22,
+    },
     // Interactive pressed-flora sextant
     sextant: {
       x: 0.5, // normalized viewport coords
@@ -176,7 +184,54 @@
     const types = ["straight", "corner"];
     const tiles = [];
 
-    // Place a balanced set of charged nodes (solar + / lunar -)
+    // Easy deterministic Level 1 tutorial board:
+    // Top row has a Solar (+) root at (0,0) and Lunar (-) bloom at (0,3)
+    // connected by straight rails—only 1-2 gentle rotations away from a safe sea-lane!
+    if (state.level === 1) {
+      const layout = [
+        [
+          { type: "root", charge: "solar", rotation: 0 },
+          { type: "straight", charge: null, rotation: 0 }, // rotate once to horizontal
+          { type: "straight", charge: null, rotation: 1 },
+          { type: "bloom", charge: "lunar", rotation: 0 },
+        ],
+        [
+          { type: "corner", charge: null, rotation: 1 },
+          { type: "straight", charge: null, rotation: 1 },
+          { type: "corner", charge: null, rotation: 2 },
+          { type: "straight", charge: null, rotation: 0 },
+        ],
+        [
+          { type: "straight", charge: null, rotation: 0 },
+          { type: "corner", charge: null, rotation: 0 },
+          { type: "straight", charge: null, rotation: 1 },
+          { type: "corner", charge: null, rotation: 3 },
+        ],
+        [
+          { type: "root", charge: "lunar", rotation: 1 },
+          { type: "straight", charge: null, rotation: 1 },
+          { type: "straight", charge: null, rotation: 1 },
+          { type: "bloom", charge: "solar", rotation: 0 },
+        ],
+      ];
+
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          const spec = layout[row][col];
+          tiles.push({
+            row,
+            col,
+            type: spec.type,
+            charge: spec.charge,
+            rotation: spec.rotation,
+            angle: (spec.rotation * Math.PI) / 2,
+          });
+        }
+      }
+      return tiles;
+    }
+
+    // Place a balanced set of charged nodes (solar + / lunar -) for higher levels
     const charges = new Map([
       ["0,0", "solar"],
       ["0,3", "solar"],
@@ -213,6 +268,11 @@
     state.sextant.y = 0.22;
     state.sextant.angle = 0;
     state.sextant.aligned = false;
+    state.tutorial.moved = false;
+    state.tutorial.nodeAligned = false;
+    state.tutorial.safeLane = false;
+    state.tutorial.startX = 0.5;
+    state.tutorial.startY = 0.22;
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
     evaluateRails();
@@ -473,6 +533,17 @@
     // Decay collision highlight pulse & run sprite-to-node collision detection
     state.collisionPulse = Math.max(0, state.collisionPulse - dt * 2.2);
     checkNodeCollisions();
+
+    // Track Level 1 tutorial step completion
+    if (state.level === 1) {
+      const distMoved = Math.hypot(
+        state.sextant.x - state.tutorial.startX,
+        state.sextant.y - state.tutorial.startY
+      );
+      if (distMoved > 0.04) state.tutorial.moved = true;
+      if (state.sextant.aligned) state.tutorial.nodeAligned = true;
+      if (state.allValid && state.connectedOppositePairs >= 1) state.tutorial.safeLane = true;
+    }
   }
 
   // --- Background: Sky, Sun & Clouds ---
@@ -1095,6 +1166,53 @@
     ctx.restore();
   }
 
+  // --- Level 1 Tutorial Card ---
+  function drawTutorialCard(w, h) {
+    if (state.level !== 1 || w < 520) return;
+
+    const steps = [
+      { done: state.tutorial.moved, label: "Move sextant (Drag / WASD)" },
+      { done: state.tutorial.nodeAligned, label: "Align to sun (Space / Enter)" },
+      { done: state.tutorial.safeLane, label: "Link +/− safe sea-lane" },
+    ];
+    const allDone = steps.every((s) => s.done);
+
+    const cardW = 212;
+    const cardH = allDone ? 108 : 96;
+    const px = 18;
+    const py = h * 0.14;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(250, 248, 242, 0.86)";
+    ctx.strokeStyle = allDone ? "rgba(61, 148, 98, 0.9)" : "rgba(201, 166, 107, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(px, py, cardW, cardH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#244034";
+    ctx.font = "bold 12px Georgia, serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TUTORIAL · LEVEL 1", px + 12, py + 18);
+
+    ctx.font = "11.5px Georgia, serif";
+    steps.forEach((step, idx) => {
+      const sy = py + 38 + idx * 20;
+      ctx.fillStyle = step.done ? "#2f7d57" : "#586c61";
+      ctx.fillText(`${step.done ? "✓" : "○"} ${step.label}`, px + 12, sy);
+    });
+
+    if (allDone) {
+      ctx.fillStyle = "#2f7d57";
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.fillText("★ Tutorial complete!", px + 12, py + 95);
+    }
+
+    ctx.restore();
+  }
+
   // --- Main Render ---
   function render() {
     const { width: w, height: h, dpr } = state.viewport;
@@ -1109,6 +1227,7 @@
     drawMotes(w, h);
     drawPuzzleTable();
     drawSextant();
+    drawTutorialCard(w, h);
     drawFeedbackBanner(w);
   }
 
