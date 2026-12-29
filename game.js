@@ -43,6 +43,7 @@
     timedOut: false,
     maxMoves: null, // move budget (null on Level 1 tutorial)
     outOfMoves: false,
+    particles: [],
     // Easy tutorial progress (Level 1)
     tutorial: {
       moved: false,
@@ -55,7 +56,8 @@
     sextant: {
       x: 0.5, // normalized viewport coords
       y: 0.22,
-      angle: 0, // radians
+      angle: 0, // target radians
+      displayAngle: 0, // smoothed visual radians
       targetAngle: -0.35, // sun bearing target
       aligned: false,
       dragging: false,
@@ -433,10 +435,29 @@
     evaluateRails();
   }
 
+  function spawnParticles(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 28 + Math.random() * 68;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 12,
+        life: 0.45 + Math.random() * 0.45,
+        maxLife: 0.9,
+        r: 2 + Math.random() * 2.5,
+        color,
+      });
+    }
+  }
+
   function alignSextant() {
     updateSextantAlignment();
     state.sextant.angle = state.sextant.targetAngle;
     state.sextant.aligned = true;
+    const pos = getSextantScreenPos();
+    spawnParticles(pos.x, pos.y, "#f4d35e", 16);
     evaluateRails();
   }
 
@@ -502,6 +523,13 @@
 
     tile.rotation += 1;
     state.moves += 1;
+    const { x: bx, y: by, cellSize } = state.board;
+    spawnParticles(
+      bx + tile.col * cellSize + cellSize / 2,
+      by + tile.row * cellSize + cellSize / 2,
+      tile.charge === "solar" ? "#f4d35e" : tile.charge === "lunar" ? "#8ce8f0" : "#89c9a4",
+      8
+    );
     movesEl.textContent =
       state.maxMoves === null ? String(state.moves) : `${state.moves}/${state.maxMoves}`;
     if (state.maxMoves !== null && state.moves >= state.maxMoves && state.validationStatus !== "success") {
@@ -629,6 +657,20 @@
     }
     if (moved) {
       updateSextantAlignment();
+    }
+
+    // Smoothly ease sextant visual rotation
+    const sDiff = normalizeAngle(state.sextant.angle - state.sextant.displayAngle);
+    state.sextant.displayAngle += sDiff * Math.min(1, dt * 10);
+
+    // Update burst particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 40 * dt;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
     }
 
     // Decay collision highlight pulse & run sprite-to-node collision detection
@@ -1089,8 +1131,14 @@
       return;
     }
 
-    // Rotate connecting rail / stem artwork
+    // Rotate connecting rail / stem artwork with soft luminous glow
     ctx.rotate(tile.angle);
+    ctx.shadowColor = isConflict
+      ? "rgba(235, 76, 76, 0.85)"
+      : state.validationStatus === "success"
+        ? "rgba(110, 224, 152, 0.9)"
+        : "rgba(92, 178, 128, 0.55)";
+    ctx.shadowBlur = isConflict ? 14 : state.validationStatus === "success" ? 12 : 7;
     ctx.strokeStyle = isConflict ? "#c93b3b" : "#3f7a58";
     ctx.lineWidth = Math.max(4, cellSize * 0.11);
     ctx.lineCap = "round";
@@ -1332,8 +1380,8 @@
     ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rotate sextant assembly
-    ctx.rotate(s.angle);
+    // Rotate sextant assembly (smoothly eased)
+    ctx.rotate(s.displayAngle);
 
     // Brass graduated arc (limbus)
     const r = 46;
@@ -1440,6 +1488,21 @@
     ctx.restore();
   }
 
+  function drawParticles() {
+    for (const p of state.particles) {
+      const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // --- Main Render ---
   function render() {
     const { width: w, height: h, dpr } = state.viewport;
@@ -1455,6 +1518,7 @@
     drawPuzzleTable();
     drawHazards(w, h);
     drawSextant();
+    drawParticles();
     drawTutorialCard(w, h);
     drawFeedbackBanner(w);
   }
