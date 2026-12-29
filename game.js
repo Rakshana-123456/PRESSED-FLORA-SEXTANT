@@ -24,9 +24,13 @@
     shoals: [],
     motes: [],
     sparkles: [],
-    // Game state for rail charge validation
-    conflicts: [],
+    // Game state for rail charge validation & node collision
+    conflicts: new Set(),
     allValid: false,
+    connectedOppositePairs: 0,
+    validationStatus: "pending", // "pending" | "success" | "failure"
+    detectedNode: null,
+    collisionPulse: 0,
     // Interactive pressed-flora sextant
     sextant: {
       x: 0.5, // normalized viewport coords
@@ -104,6 +108,7 @@
     const visited = new Set();
     const conflictSet = new Set();
     let anyConflict = false;
+    let oppositePairs = 0;
 
     for (const tile of state.tiles) {
       const key = `${tile.row},${tile.col}`;
@@ -143,16 +148,27 @@
         for (const t of component) {
           conflictSet.add(`${t.row},${t.col}`);
         }
+      } else if (chargesSeen.solar === 1 && chargesSeen.lunar === 1) {
+        oppositePairs += 1;
       }
     }
 
     state.conflicts = conflictSet;
     state.allValid = !anyConflict;
+    state.connectedOppositePairs = oppositePairs;
 
     if (anyConflict) {
-      statusEl.textContent = "Rail conflict! Identical charges (+/+ or -/-) cannot share the same rail.";
+      state.validationStatus = "failure";
+      statusEl.textContent = "Failure: Rail conflict! Identical charges (+/+ or −/−) cannot share the same rail.";
+    } else if (oppositePairs >= 1 && state.sextant.aligned) {
+      state.validationStatus = "success";
+      statusEl.textContent = "Success: Opposite charges linked and sextant aligned with the sun beacon!";
     } else {
-      statusEl.textContent = "Rails aligned! No identical charges share a rail. Rotate tiles or align the sextant.";
+      state.validationStatus = "pending";
+      statusEl.textContent =
+        oppositePairs >= 1
+          ? "Rails valid! Align the sextant (Space/Enter) to complete verification."
+          : "No conflicts. Link opposite charges (+/−) and align the sextant.";
     }
   }
 
@@ -260,13 +276,41 @@
 
     const diff = Math.abs(normalizeAngle(state.sextant.angle - bearing));
     state.sextant.aligned = diff < 0.08;
+    evaluateRails();
   }
 
   function alignSextant() {
     updateSextantAlignment();
     state.sextant.angle = state.sextant.targetAngle;
     state.sextant.aligned = true;
-    statusEl.textContent = "Sextant aligned with the sun beacon!";
+    evaluateRails();
+  }
+
+  // Sprite collision & charged node detection (sextant vs. board nodes)
+  function checkNodeCollisions() {
+    const pos = getSextantScreenPos();
+    const { x: bx, y: by, cellSize } = state.board;
+    const sextantRadius = 38;
+    const nodeRadius = cellSize * 0.2;
+
+    let detected = null;
+    let closest = Infinity;
+
+    for (const tile of state.tiles) {
+      if (!tile.charge) continue;
+      const nx = bx + tile.col * cellSize + cellSize / 2;
+      const ny = by + tile.row * cellSize + cellSize / 2;
+      const dist = Math.hypot(pos.x - nx, pos.y - ny);
+      if (dist <= sextantRadius + nodeRadius && dist < closest) {
+        closest = dist;
+        detected = tile;
+      }
+    }
+
+    if (detected !== state.detectedNode && detected) {
+      state.collisionPulse = 1;
+    }
+    state.detectedNode = detected;
   }
 
   function getTileAtPointer(clientX, clientY) {
@@ -425,6 +469,10 @@
     if (moved) {
       updateSextantAlignment();
     }
+
+    // Decay collision highlight pulse & run sprite-to-node collision detection
+    state.collisionPulse = Math.max(0, state.collisionPulse - dt * 2.2);
+    checkNodeCollisions();
   }
 
   // --- Background: Sky, Sun & Clouds ---
@@ -859,6 +907,18 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(isSolar ? "+" : "−", 0, 1);
+
+      // Node detection reticle when the sextant sprite collides with this node
+      if (state.detectedNode === tile) {
+        const ringR = r + 7 + state.collisionPulse * 8;
+        ctx.strokeStyle = isSolar ? "#ffea99" : "#8ce8f0";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
 
     ctx.restore();
@@ -874,10 +934,17 @@
     ctx.roundRect(x - 10, y - 6, size + 24, size + 24, 16);
     ctx.fill();
 
-    // Frosted conservatory table surface
+    // Frosted conservatory table surface with validation-colored border
+    const borderColor =
+      state.validationStatus === "failure"
+        ? "rgba(218, 76, 76, 0.95)"
+        : state.validationStatus === "success"
+          ? "rgba(72, 184, 122, 0.95)"
+          : "rgba(201, 166, 107, 0.9)";
+
     ctx.fillStyle = "rgba(244, 249, 246, 0.58)";
-    ctx.strokeStyle = "rgba(201, 166, 107, 0.9)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = state.validationStatus === "pending" ? 3 : 4;
     ctx.beginPath();
     ctx.roundRect(x - 10, y - 10, size + 20, size + 20, 14);
     ctx.fill();
@@ -887,6 +954,52 @@
     for (const tile of state.tiles) {
       drawTile(tile);
     }
+  }
+
+  // --- Clear Success / Failure / Node Detection Banner ---
+  function drawFeedbackBanner(w) {
+    let text = null;
+    let bg = "rgba(36, 64, 52, 0.78)";
+    let border = "rgba(201, 166, 107, 0.9)";
+
+    if (state.validationStatus === "failure") {
+      text = "⚠ RAIL CONFLICT — Identical charges share a rail";
+      bg = "rgba(176, 48, 48, 0.88)";
+      border = "rgba(255, 198, 190, 0.9)";
+    } else if (state.validationStatus === "success") {
+      text = "✓ ALIGNMENT VERIFIED — Rails & sextant aligned";
+      bg = "rgba(44, 128, 86, 0.9)";
+      border = "rgba(244, 211, 94, 0.95)";
+    } else if (state.detectedNode) {
+      const label = state.detectedNode.charge === "solar" ? "Solar (+)" : "Lunar (−)";
+      text = `◉ Node Detected: ${label}`;
+      bg = "rgba(32, 74, 82, 0.84)";
+      border = "rgba(140, 232, 240, 0.85)";
+    }
+
+    if (!text) return;
+
+    ctx.save();
+    ctx.font = "600 13px Georgia, serif";
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.min(w - 32, textW + 32);
+    const pillH = 30;
+    const px = (w - pillW) / 2;
+    const py = 14;
+
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, pillH, 15);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fffdf6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, w / 2, py + pillH / 2 + 0.5);
+    ctx.restore();
   }
 
   // --- Pressed-Flora Sextant ---
@@ -996,6 +1109,7 @@
     drawMotes(w, h);
     drawPuzzleTable();
     drawSextant();
+    drawFeedbackBanner(w);
   }
 
   function gameLoop(timestamp) {
