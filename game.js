@@ -17,6 +17,7 @@
   const bossBtn = document.getElementById("boss-btn");
   const audioBtn = document.getElementById("audio-btn");
   const menuBtn = document.getElementById("menu-btn");
+  const pauseBtn = document.getElementById("pause-btn");
   const mainMenuEl = document.getElementById("main-menu");
   const menuHomeEl = document.getElementById("menu-home");
   const menuPlayBtn = document.getElementById("menu-play");
@@ -28,6 +29,19 @@
   const menuPanelInstructions = document.getElementById("menu-panel-instructions");
   const menuPanelSettings = document.getElementById("menu-panel-settings");
   const menuPanelExit = document.getElementById("menu-panel-exit");
+  const menuPanelPause = document.getElementById("menu-panel-pause");
+  const menuPanelComplete = document.getElementById("menu-panel-complete");
+  const menuPanelGameOver = document.getElementById("menu-panel-gameover");
+  const menuPanelVictory = document.getElementById("menu-panel-victory");
+  const completeStatsEl = document.getElementById("complete-stats");
+  const gameoverReasonEl = document.getElementById("gameover-reason");
+  const victoryStatsEl = document.getElementById("victory-stats");
+  const pauseResumeBtn = document.getElementById("pause-resume-btn");
+  const pauseRestartBtn = document.getElementById("pause-restart-btn");
+  const completeNextBtn = document.getElementById("complete-next-btn");
+  const completeRestartBtn = document.getElementById("complete-restart-btn");
+  const gameoverRestartBtn = document.getElementById("gameover-restart-btn");
+  const victoryReplayBtn = document.getElementById("victory-replay-btn");
   const settingsAudioToggle = document.getElementById("settings-audio-toggle");
   const puShieldBtn = document.getElementById("pu-shield");
   const puSlowBtn = document.getElementById("pu-slow");
@@ -124,23 +138,46 @@
   }
 
   function showMenuPanel(panel) {
-    [menuHomeEl, menuPanelLevels, menuPanelInstructions, menuPanelSettings, menuPanelExit].forEach(
-      (el) => {
-        if (el) el.classList.add("hidden");
-      }
-    );
+    [
+      menuHomeEl,
+      menuPanelLevels,
+      menuPanelInstructions,
+      menuPanelSettings,
+      menuPanelExit,
+      menuPanelPause,
+      menuPanelComplete,
+      menuPanelGameOver,
+      menuPanelVictory,
+    ].forEach((el) => {
+      if (el) el.classList.add("hidden");
+    });
     if (panel) panel.classList.remove("hidden");
   }
 
-  function openMainMenu() {
+  function showOverlay(panel) {
     if (mainMenuEl) {
       mainMenuEl.classList.remove("hidden");
-      showMenuPanel(menuHomeEl);
+      showMenuPanel(panel);
     }
   }
 
+  function openMainMenu() {
+    state.paused = true;
+    showOverlay(menuHomeEl);
+  }
+
   function closeMainMenu() {
+    state.paused = false;
     if (mainMenuEl) mainMenuEl.classList.add("hidden");
+  }
+
+  function togglePause() {
+    if (state.paused) {
+      closeMainMenu();
+    } else {
+      state.paused = true;
+      showOverlay(menuPanelPause);
+    }
   }
 
   // --- Game & Scene State ---
@@ -347,6 +384,19 @@
       if (state.validationStatus === "success") {
         state.score += 150 * state.level;
         playSuccessSound();
+        if (state.level >= 4) {
+          if (victoryStatsEl) {
+            victoryStatsEl.textContent = `Final Score: ${state.score} · Moves: ${state.moves}`;
+          }
+          state.paused = true;
+          showOverlay(menuPanelVictory);
+        } else if (state.moves > 0) {
+          if (completeStatsEl) {
+            completeStatsEl.textContent = `Score: ${state.score} · Moves used: ${state.moves}`;
+          }
+          state.paused = true;
+          showOverlay(menuPanelComplete);
+        }
       } else if (state.validationStatus === "failure" && state.moves > 0) {
         playFailureSound();
       }
@@ -762,6 +812,8 @@
       alignSextant();
     } else if (key === "r") {
       resetLevel();
+    } else if (key === "p" || key === "escape") {
+      togglePause();
     }
   }
 
@@ -771,6 +823,7 @@
 
   // --- Update Loop ---
   function update(dt) {
+    if (state.paused) return;
     state.time += dt;
 
     // Clouds
@@ -1778,6 +1831,57 @@
     }
     if (audioBtn) audioBtn.addEventListener("click", toggleAudio);
     if (settingsAudioToggle) settingsAudioToggle.addEventListener("click", toggleAudio);
+    if (pauseBtn) {
+      pauseBtn.addEventListener("click", () => {
+        playButtonSound();
+        togglePause();
+      });
+    }
+    if (pauseResumeBtn) {
+      pauseResumeBtn.addEventListener("click", () => {
+        playButtonSound();
+        closeMainMenu();
+      });
+    }
+    if (pauseRestartBtn) {
+      pauseRestartBtn.addEventListener("click", () => {
+        playButtonSound();
+        resetLevel();
+        closeMainMenu();
+      });
+    }
+    if (completeNextBtn) {
+      completeNextBtn.addEventListener("click", () => {
+        playButtonSound();
+        nextLevel();
+        closeMainMenu();
+      });
+    }
+    if (completeRestartBtn) {
+      completeRestartBtn.addEventListener("click", () => {
+        playButtonSound();
+        resetLevel();
+        closeMainMenu();
+      });
+    }
+    if (gameoverRestartBtn) {
+      gameoverRestartBtn.addEventListener("click", () => {
+        playButtonSound();
+        state.lives = 3;
+        resetLevel();
+        closeMainMenu();
+      });
+    }
+    if (victoryReplayBtn) {
+      victoryReplayBtn.addEventListener("click", () => {
+        playButtonSound();
+        state.level = 1;
+        state.score = 0;
+        state.lives = 3;
+        resetLevel();
+        closeMainMenu();
+      });
+    }
     if (menuBtn) {
       menuBtn.addEventListener("click", () => {
         playButtonSound();

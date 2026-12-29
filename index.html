@@ -12,6 +12,7 @@
       <div class="hud-top">
         <div class="hud-title">Pressed Flora · Conservatory</div>
         <div class="hud-actions">
+          <button id="pause-btn" type="button" class="btn-secondary">Pause</button>
           <button id="menu-btn" type="button" class="btn-secondary">Menu</button>
           <button id="audio-btn" type="button" class="btn-secondary">Sound: On</button>
           <button id="boss-btn" type="button" class="btn-boss">Boss</button>
@@ -106,6 +107,36 @@
             <h2>Thanks for Playing!</h2>
             <p class="menu-subtitle">You may now close this browser tab or return to the conservatory.</p>
             <button type="button" class="menu-btn back-btn primary">← Return to Menu</button>
+          </div>
+
+          <div id="menu-panel-pause" class="menu-panel hidden">
+            <h2>Paused</h2>
+            <p class="menu-subtitle">Take a breath in the glass conservatory.</p>
+            <button id="pause-resume-btn" type="button" class="menu-btn primary">▶ Resume</button>
+            <button id="pause-restart-btn" type="button" class="menu-btn">↻ Restart Level</button>
+            <button type="button" class="menu-btn back-btn">⌂ Main Menu</button>
+          </div>
+
+          <div id="menu-panel-complete" class="menu-panel hidden">
+            <h2>Level Complete!</h2>
+            <p id="complete-stats" class="menu-subtitle">Alignment verified.</p>
+            <button id="complete-next-btn" type="button" class="menu-btn primary">Next Level →</button>
+            <button id="complete-restart-btn" type="button" class="menu-btn">↻ Restart Level</button>
+            <button type="button" class="menu-btn back-btn">⌂ Main Menu</button>
+          </div>
+
+          <div id="menu-panel-gameover" class="menu-panel hidden">
+            <h2>Game Over</h2>
+            <p id="gameover-reason" class="menu-subtitle">The conservatory lost alignment.</p>
+            <button id="gameover-restart-btn" type="button" class="menu-btn primary">↻ Restart Level</button>
+            <button type="button" class="menu-btn back-btn">⌂ Main Menu</button>
+          </div>
+
+          <div id="menu-panel-victory" class="menu-panel hidden">
+            <h2>★ Conservatory Victory! ★</h2>
+            <p id="victory-stats" class="menu-subtitle">You mastered the Grand Conservatory Apex.</p>
+            <button id="victory-replay-btn" type="button" class="menu-btn primary">↻ Play Again</button>
+            <button type="button" class="menu-btn back-btn">⌂ Main Menu</button>
           </div>
         </div>
       </div>
