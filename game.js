@@ -10,6 +10,7 @@
   const statusEl = document.getElementById("status-text");
   const resetBtn = document.getElementById("reset-btn");
   const nextBtn = document.getElementById("next-btn");
+  const bossBtn = document.getElementById("boss-btn");
 
   // --- Game & Scene State ---
   const state = {
@@ -274,20 +275,34 @@
       charges.set(`${mid},0`, "solar");
       charges.set(`${mid},${maxIdx}`, "lunar");
     }
+    if (state.level >= 4) {
+      // Final Boss: 10 alternating charged nodes
+      charges.set(`1,1`, "lunar");
+      charges.set(`${maxIdx - 1},${maxIdx - 1}`, "solar");
+    }
 
     const railPool =
       state.level === 2
         ? ["straight", "corner", "tee", "corner", "straight"]
-        : ["straight", "corner", "tee", "cross", "tee", "corner"];
+        : state.level >= 4
+          ? ["tee", "cross", "tee", "corner", "cross", "straight"]
+          : ["straight", "corner", "tee", "cross", "tee", "corner"];
 
     // Place locked stone/barnacle obstacles on higher levels
     const obstacles = new Set();
     if (state.level === 2) {
       obstacles.add("2,2");
-    } else if (state.level >= 3) {
+    } else if (state.level === 3) {
       obstacles.add("2,2");
       obstacles.add("3,3");
       obstacles.add("1,4");
+    } else if (state.level >= 4) {
+      // Final Boss obstacle cluster
+      obstacles.add("1,2");
+      obstacles.add("2,1");
+      obstacles.add("2,4");
+      obstacles.add("3,2");
+      obstacles.add("4,3");
     }
 
     for (let row = 0; row < size; row++) {
@@ -335,12 +350,12 @@
     state.contaminatedTimer = 0;
     state.timedOut = false;
     state.outOfMoves = false;
-    state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : 60;
-    state.maxMoves = state.level === 1 ? null : state.level === 2 ? 18 : 24;
+    state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : state.level === 3 ? 60 : 40;
+    state.maxMoves = state.level === 1 ? null : state.level === 2 ? 18 : state.level === 3 ? 24 : 26;
     if (timerEl) {
       timerEl.textContent = state.timeLeft === null ? "∞" : `${Math.ceil(state.timeLeft)}s`;
     }
-    levelEl.textContent = String(state.level);
+    levelEl.textContent = state.level >= 4 ? `${state.level} (BOSS)` : String(state.level);
     movesEl.textContent = state.maxMoves === null ? "0" : `0/${state.maxMoves}`;
     resizeCanvas();
     evaluateRails();
@@ -348,6 +363,11 @@
 
   function nextLevel() {
     state.level += 1;
+    resetLevel();
+  }
+
+  function startBossLevel() {
+    state.level = 4;
     resetLevel();
   }
 
@@ -408,7 +428,8 @@
     state.sextant.targetAngle = bearing;
 
     const diff = Math.abs(normalizeAngle(state.sextant.angle - bearing));
-    state.sextant.aligned = diff < 0.08;
+    const tolerance = state.level >= 4 ? 0.045 : 0.08;
+    state.sextant.aligned = diff < tolerance;
     evaluateRails();
   }
 
@@ -547,8 +568,8 @@
       if (c.x > 1.2) c.x = -0.2;
     }
 
-    // Moving shoals (faster on higher levels)
-    const speedBoost = 1 + (state.level - 1) * 0.28;
+    // Moving shoals (faster on higher levels, peak on boss)
+    const speedBoost = state.level >= 4 ? 2.15 : 1 + (state.level - 1) * 0.28;
     for (const s of state.shoals) {
       s.x += s.speed * speedBoost * s.dir * dt;
       if (s.dir > 0 && s.x > 1.18) s.x = -0.18;
@@ -626,7 +647,7 @@
     }
 
     // Spore-drift contamination update & collision with sextant
-    const sporeBoost = 1 + (state.level - 1) * 0.35;
+    const sporeBoost = state.level >= 4 ? 2.2 : 1 + (state.level - 1) * 0.35;
     const sx = state.sextant.x * state.viewport.width;
     const sy = state.sextant.y * state.viewport.height;
     for (const sp of state.spores) {
@@ -1462,6 +1483,7 @@
     canvas.addEventListener("wheel", onWheel, { passive: false });
     resetBtn.addEventListener("click", resetLevel);
     if (nextBtn) nextBtn.addEventListener("click", nextLevel);
+    if (bossBtn) bossBtn.addEventListener("click", startBossLevel);
 
     resetLevel();
     resizeCanvas();
