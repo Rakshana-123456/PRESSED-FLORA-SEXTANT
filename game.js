@@ -49,6 +49,93 @@
   const puMovesBtn = document.getElementById("pu-moves");
   const puAlignBtn = document.getElementById("pu-align");
 
+  const progressSummaryEl = document.getElementById("progress-summary");
+
+  // --- Persistent Player Progress (Stars, Achievements, Unlocks, Best Score) ---
+  const PROGRESS_KEY = "pressed_flora_progress_v1";
+  const progress = loadProgress();
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {
+      // Ignore storage errors
+    }
+    return {
+      unlockedLevel: 1,
+      bestScore: 0,
+      starsByLevel: {},
+      achievements: [],
+    };
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    } catch (_) {
+      // Ignore storage errors
+    }
+    refreshProgressUI();
+  }
+
+  function unlockAchievement(name) {
+    if (!progress.achievements.includes(name)) {
+      progress.achievements.push(name);
+      saveProgress();
+    }
+  }
+
+  function refreshProgressUI() {
+    const totalStars = Object.values(progress.starsByLevel).reduce((a, b) => a + b, 0);
+    if (progressSummaryEl) {
+      progressSummaryEl.textContent = `★ ${totalStars}/12 Stars · Unlocked: ${Math.min(4, progress.unlockedLevel)}/4 · Best: ${progress.bestScore} · Badges: ${progress.achievements.length}`;
+    }
+    document.querySelectorAll("[data-level]").forEach((btn) => {
+      const lvl = Number(btn.getAttribute("data-level")) || 1;
+      const locked = lvl > progress.unlockedLevel;
+      btn.disabled = locked;
+      btn.style.opacity = locked ? "0.5" : "1";
+      const stars = progress.starsByLevel[lvl] || 0;
+      const baseLabel = btn.getAttribute("data-label") || btn.textContent.replace(/ [★☆]+$/g, "");
+      btn.setAttribute("data-label", baseLabel);
+      btn.textContent = locked
+        ? `🔒 ${baseLabel}`
+        : `${baseLabel} ${"★".repeat(stars)}${"☆".repeat(Math.max(0, 3 - stars))}`;
+    });
+  }
+
+  function awardLevelCompletion() {
+    // Bonus score calculation
+    const timeBonus = state.timeLeft ? Math.round(state.timeLeft * 5) : 50;
+    const cleanBonus = state.contamination < 20 ? 100 : 0;
+    const moveBonus = Math.max(0, 120 - state.moves * 6);
+    const totalBonus = timeBonus + cleanBonus + moveBonus;
+    state.score += totalBonus;
+
+    // Star rating (1-3)
+    const stars = state.contamination < 25 && state.moves <= 12 ? 3 : state.moves <= 20 ? 2 : 1;
+    const prevStars = progress.starsByLevel[state.level] || 0;
+    progress.starsByLevel[state.level] = Math.max(prevStars, stars);
+
+    // Unlock next level
+    if (state.level >= progress.unlockedLevel) {
+      progress.unlockedLevel = Math.min(4, state.level + 1);
+    }
+    if (state.score > progress.bestScore) {
+      progress.bestScore = state.score;
+    }
+
+    // Achievements
+    unlockAchievement("First Sprout");
+    if (stars === 3) unlockAchievement("Botanical Master");
+    if (state.contamination === 0) unlockAchievement("Uncontaminated");
+    if (state.level >= 4) unlockAchievement("Apex Navigator");
+
+    saveProgress();
+    return { stars, totalBonus };
+  }
+
   // --- Web Audio API Synthesizer (No External Files Needed) ---
   const audio = {
     ctx: null,
@@ -383,16 +470,18 @@
     if (audio.lastStatus !== state.validationStatus) {
       if (state.validationStatus === "success") {
         state.score += 150 * state.level;
+        const { stars, totalBonus } = awardLevelCompletion();
         playSuccessSound();
+        const starText = "★".repeat(stars) + "☆".repeat(3 - stars);
         if (state.level >= 4) {
           if (victoryStatsEl) {
-            victoryStatsEl.textContent = `Final Score: ${state.score} · Moves: ${state.moves}`;
+            victoryStatsEl.textContent = `${starText} · Final Score: ${state.score} (+${totalBonus} bonus) · Moves: ${state.moves}`;
           }
           state.paused = true;
           showOverlay(menuPanelVictory);
         } else if (state.moves > 0) {
           if (completeStatsEl) {
-            completeStatsEl.textContent = `Score: ${state.score} · Moves used: ${state.moves}`;
+            completeStatsEl.textContent = `${starText} · Score: ${state.score} (+${totalBonus} bonus) · Moves: ${state.moves}`;
           }
           state.paused = true;
           showOverlay(menuPanelComplete);
@@ -1984,6 +2073,7 @@
     resetLevel();
     resizeCanvas();
     updateSextantAlignment();
+    refreshProgressUI();
     state.rafId = requestAnimationFrame(gameLoop);
   }
 
