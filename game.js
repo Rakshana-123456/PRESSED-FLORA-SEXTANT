@@ -8,6 +8,7 @@
   const movesEl = document.getElementById("moves");
   const statusEl = document.getElementById("status-text");
   const resetBtn = document.getElementById("reset-btn");
+  const nextBtn = document.getElementById("next-btn");
 
   // --- Game & Scene State ---
   const state = {
@@ -61,11 +62,14 @@
       { x: 0.82, y: 0.16, scale: 0.85, speed: 0.011 },
     ];
 
-    // Moving shoals across distinct ocean lanes
+    // Moving shoals across distinct ocean lanes (richer, denser reef life)
     state.shoals = [
-      { lane: 0, x: 0.12, speed: 0.032, dir: 1, count: 7, color: "#f6d88b", phase: 0.4 },
+      { lane: 0, x: 0.08, speed: 0.032, dir: 1, count: 7, color: "#f6d88b", phase: 0.4 },
+      { lane: 0, x: 0.68, speed: 0.028, dir: 1, count: 5, color: "#ffd1a9", phase: 2.2 },
       { lane: 1, x: 0.78, speed: 0.025, dir: -1, count: 9, color: "#e8a598", phase: 1.8 },
+      { lane: 1, x: 0.24, speed: 0.034, dir: -1, count: 6, color: "#c9f2e3", phase: 5.0 },
       { lane: 2, x: 0.35, speed: 0.04, dir: 1, count: 6, color: "#d5f2ea", phase: 3.1 },
+      { lane: 2, x: 0.88, speed: 0.031, dir: 1, count: 8, color: "#f2c6de", phase: 1.1 },
       { lane: 3, x: 0.62, speed: 0.021, dir: -1, count: 10, color: "#f7e3a8", phase: 4.5 },
     ];
 
@@ -101,6 +105,8 @@
     let base = [];
     if (tile.type === "straight") base = [0, 2];
     else if (tile.type === "corner") base = [0, 1];
+    else if (tile.type === "tee") base = [0, 1, 3];
+    else if (tile.type === "cross") base = [0, 1, 2, 3];
     else if (tile.type === "root") base = [1];
     else if (tile.type === "bloom") base = [3];
     const r = ((tile.rotation % 4) + 4) % 4;
@@ -231,21 +237,38 @@
       return tiles;
     }
 
-    // Place a balanced set of charged nodes (solar + / lunar -) for higher levels
+    // Higher levels: larger grids, more charged nodes & branching rails (tee/cross)
+    const maxIdx = size - 1;
+    const mid = Math.floor(size / 2);
     const charges = new Map([
-      ["0,0", "solar"],
-      ["0,3", "solar"],
-      ["3,0", "lunar"],
-      ["3,3", "lunar"],
+      [`0,0`, "solar"],
+      [`0,${maxIdx}`, "lunar"],
+      [`${maxIdx},0`, "lunar"],
+      [`${maxIdx},${maxIdx}`, "solar"],
     ]);
+
+    if (state.level >= 2) {
+      charges.set(`0,${mid}`, "solar");
+      charges.set(`${maxIdx},${mid}`, "lunar");
+    }
+    if (state.level >= 3) {
+      charges.set(`${mid},0`, "solar");
+      charges.set(`${mid},${maxIdx}`, "lunar");
+    }
+
+    const railPool =
+      state.level === 2
+        ? ["straight", "corner", "tee", "corner", "straight"]
+        : ["straight", "corner", "tee", "cross", "tee", "corner"];
 
     for (let row = 0; row < size; row++) {
       for (let col = 0; col < size; col++) {
-        let type = types[(row + col) % types.length];
-        if (row === 0 && col === 0) type = "root";
-        if (row === size - 1 && col === size - 1) type = "bloom";
+        const key = `${row},${col}`;
+        const charge = charges.get(key) || null;
+        let type = railPool[(row * 3 + col * 5 + state.level) % railPool.length];
+        if (charge && row === 0 && col === 0) type = "root";
+        else if (charge && row === maxIdx && col === maxIdx) type = "bloom";
 
-        const charge = charges.get(`${row},${col}`) || null;
         const rotation = Math.floor(Math.random() * 4);
         tiles.push({
           row,
@@ -262,6 +285,7 @@
   }
 
   function resetLevel() {
+    state.gridSize = state.level === 1 ? 4 : state.level === 2 ? 5 : 6;
     state.moves = 0;
     state.tiles = createBoard(state.gridSize);
     state.sextant.x = 0.5;
@@ -275,7 +299,13 @@
     state.tutorial.startY = 0.22;
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
+    resizeCanvas();
     evaluateRails();
+  }
+
+  function nextLevel() {
+    state.level += 1;
+    resetLevel();
   }
 
   // --- Responsive Canvas Sizing ---
@@ -937,6 +967,16 @@
     } else if (tile.type === "corner") {
       ctx.moveTo(0, -half * 0.98);
       ctx.quadraticCurveTo(0, 0, half * 0.98, 0);
+    } else if (tile.type === "tee") {
+      ctx.moveTo(0, -half * 0.98);
+      ctx.lineTo(0, 0);
+      ctx.moveTo(-half * 0.98, 0);
+      ctx.lineTo(half * 0.98, 0);
+    } else if (tile.type === "cross") {
+      ctx.moveTo(0, -half * 0.98);
+      ctx.lineTo(0, half * 0.98);
+      ctx.moveTo(-half * 0.98, 0);
+      ctx.lineTo(half * 0.98, 0);
     } else if (tile.type === "root") {
       ctx.moveTo(0, 0);
       ctx.lineTo(half * 0.98, 0);
@@ -1254,6 +1294,7 @@
     canvas.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     resetBtn.addEventListener("click", resetLevel);
+    if (nextBtn) nextBtn.addEventListener("click", nextLevel);
 
     resetLevel();
     resizeCanvas();
