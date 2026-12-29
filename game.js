@@ -11,6 +11,95 @@
   const resetBtn = document.getElementById("reset-btn");
   const nextBtn = document.getElementById("next-btn");
   const bossBtn = document.getElementById("boss-btn");
+  const audioBtn = document.getElementById("audio-btn");
+
+  // --- Web Audio API Synthesizer (No External Files Needed) ---
+  const audio = {
+    ctx: null,
+    enabled: true,
+    musicTimer: null,
+    noteIdx: 0,
+    lastStatus: "pending",
+  };
+
+  function ensureAudio() {
+    if (!audio.enabled) return null;
+    if (!audio.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      audio.ctx = new AudioCtx();
+    }
+    if (audio.ctx.state === "suspended") {
+      audio.ctx.resume().catch(() => {});
+    }
+    if (!audio.musicTimer) {
+      startBackgroundMusic();
+    }
+    return audio.ctx;
+  }
+
+  function playTone(freq, duration = 0.22, type = "sine", volume = 0.08, delay = 0) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ac.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.03);
+  }
+
+  function startBackgroundMusic() {
+    // Calm botanical pentatonic arpeggio loop (C major pentatonic)
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 392.0, 329.63];
+    audio.musicTimer = setInterval(() => {
+      if (!audio.enabled || !audio.ctx || audio.ctx.state !== "running") return;
+      const freq = scale[audio.noteIdx % scale.length];
+      audio.noteIdx += 1;
+      playTone(freq, 1.35, "sine", 0.028);
+      if (audio.noteIdx % 4 === 1) {
+        playTone(freq / 2, 2.2, "triangle", 0.022);
+      }
+    }, 950);
+  }
+
+  function playButtonSound() {
+    playTone(540, 0.09, "triangle", 0.06);
+  }
+
+  function playCollisionSound(isSpore = false) {
+    if (isSpore) {
+      playTone(170, 0.28, "sawtooth", 0.035);
+    } else {
+      playTone(740, 0.16, "sine", 0.06);
+    }
+  }
+
+  function playSuccessSound() {
+    [523.25, 659.25, 783.99, 987.77].forEach((f, i) => {
+      playTone(f, 0.48, "triangle", 0.07, i * 0.09);
+    });
+  }
+
+  function playFailureSound() {
+    [293.66, 246.94, 196.0].forEach((f, i) => {
+      playTone(f, 0.34, "sawtooth", 0.04, i * 0.11);
+    });
+  }
+
+  function toggleAudio() {
+    audio.enabled = !audio.enabled;
+    if (audioBtn) {
+      audioBtn.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
+    }
+    if (audio.enabled) playButtonSound();
+  }
 
   // --- Game & Scene State ---
   const state = {
@@ -205,6 +294,12 @@
         oppositePairs >= 1
           ? "Rails valid! Align the sextant (Space/Enter) to complete verification."
           : "No conflicts. Link opposite charges (+/−) and align the sextant.";
+    }
+
+    if (audio.lastStatus !== state.validationStatus) {
+      if (state.validationStatus === "success") playSuccessSound();
+      else if (state.validationStatus === "failure" && state.moves > 0) playFailureSound();
+      audio.lastStatus = state.validationStatus;
     }
   }
 
@@ -484,6 +579,7 @@
 
     if (detected !== state.detectedNode && detected) {
       state.collisionPulse = 1;
+      playCollisionSound(false);
     }
     state.detectedNode = detected;
   }
@@ -523,6 +619,7 @@
 
     tile.rotation += 1;
     state.moves += 1;
+    playButtonSound();
     const { x: bx, y: by, cellSize } = state.board;
     spawnParticles(
       bx + tile.col * cellSize + cellSize / 2,
@@ -700,6 +797,7 @@
       const px = sp.x * state.viewport.width;
       const py = (sp.y + Math.sin(state.time * 1.3 + sp.phase) * 0.03) * state.viewport.height;
       if (Math.hypot(sx - px, sy - py) < sp.r + 28) {
+        if (state.contaminatedTimer <= 0.1) playCollisionSound(true);
         state.contaminatedTimer = 1.8;
       }
     }
@@ -1545,9 +1643,23 @@
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
-    resetBtn.addEventListener("click", resetLevel);
-    if (nextBtn) nextBtn.addEventListener("click", nextLevel);
-    if (bossBtn) bossBtn.addEventListener("click", startBossLevel);
+    resetBtn.addEventListener("click", () => {
+      playButtonSound();
+      resetLevel();
+    });
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        playButtonSound();
+        nextLevel();
+      });
+    }
+    if (bossBtn) {
+      bossBtn.addEventListener("click", () => {
+        playButtonSound();
+        startBossLevel();
+      });
+    }
+    if (audioBtn) audioBtn.addEventListener("click", toggleAudio);
 
     resetLevel();
     resizeCanvas();
