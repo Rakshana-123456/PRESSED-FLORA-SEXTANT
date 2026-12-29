@@ -420,7 +420,7 @@
           ? ["tee", "cross", "tee", "corner", "cross", "straight"]
           : ["straight", "corner", "tee", "cross", "tee", "corner"];
 
-    // Place locked stone/barnacle obstacles on higher levels
+    // Progressive smarter obstacles (never blocks charged nodes)
     const obstacles = new Set();
     if (state.level === 2) {
       obstacles.add("2,2");
@@ -429,12 +429,19 @@
       obstacles.add("3,3");
       obstacles.add("1,4");
     } else if (state.level >= 4) {
-      // Final Boss obstacle cluster
       obstacles.add("1,2");
       obstacles.add("2,1");
       obstacles.add("2,4");
       obstacles.add("3,2");
       obstacles.add("4,3");
+      // Add extra strategic obstacles for Level 5+
+      const extraObs = Math.min(4, state.level - 4);
+      for (let i = 0; i < extraObs; i++) {
+        const r = 1 + ((i * 2 + state.level) % (size - 2));
+        const c = 1 + ((i * 3 + state.level) % (size - 2));
+        const k = `${r},${c}`;
+        if (!charges.has(k)) obstacles.add(k);
+      }
     }
 
     for (let row = 0; row < size; row++) {
@@ -483,8 +490,22 @@
     state.timedOut = false;
     state.outOfMoves = false;
     state.contamination = 0;
-    state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : state.level === 3 ? 60 : 40;
-    state.maxMoves = state.level === 1 ? null : state.level === 2 ? 18 : state.level === 3 ? 24 : 26;
+    state.timeLeft =
+      state.level === 1
+        ? null
+        : state.level === 2
+          ? 45
+          : state.level === 3
+            ? 60
+            : Math.max(22, 42 - (state.level - 4) * 3);
+    state.maxMoves =
+      state.level === 1
+        ? null
+        : state.level === 2
+          ? 18
+          : state.level === 3
+            ? 24
+            : Math.max(16, 26 - Math.floor((state.level - 4) / 2));
     resizeCanvas();
     evaluateRails();
     syncHud();
@@ -557,7 +578,7 @@
     state.sextant.targetAngle = bearing;
 
     const diff = Math.abs(normalizeAngle(state.sextant.angle - bearing));
-    const tolerance = state.level >= 4 ? 0.045 : 0.08;
+    const tolerance = Math.max(0.032, state.level >= 4 ? 0.045 - (state.level - 4) * 0.003 : 0.08);
     state.sextant.aligned = diff < tolerance;
     evaluateRails();
   }
@@ -730,8 +751,8 @@
     state.slowMoTimer = Math.max(0, state.slowMoTimer - dt);
     const timeScale = state.slowMoTimer > 0 ? 0.4 : 1;
 
-    // Moving shoals (faster on higher levels, peak on boss)
-    const speedBoost = (state.level >= 4 ? 2.15 : 1 + (state.level - 1) * 0.28) * timeScale;
+    // Moving shoals (progressively faster every level)
+    const speedBoost = Math.min(3.4, 1 + (state.level - 1) * 0.32) * timeScale;
     for (const s of state.shoals) {
       s.x += s.speed * speedBoost * s.dir * dt;
       if (s.dir > 0 && s.x > 1.18) s.x = -0.18;
