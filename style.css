@@ -320,4 +320,35 @@ canvas#gameCanvas {
   color: var(--muted);
   border-top: 1px solid var(--border);
   background: rgba(250, 248, 242, 0.92);
+  user-select: none;
+}
+
+.mobile-controls {
+  display: none;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mobile-controls button {
+  min-width: 38px;
+  height: 36px;
+  border: 1px solid #c2b8a3;
+  border-radius: 8px;
+  background: #ede6d8;
+  color: #24332a;
+  font-size: 1rem;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.mobile-controls button:active {
+  background: #3d7a5e;
+  color: #fff;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .mobile-controls {
+    display: flex;
+  }
 }

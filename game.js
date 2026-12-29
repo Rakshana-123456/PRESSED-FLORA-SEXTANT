@@ -756,6 +756,7 @@
   }
 
   function spawnParticles(x, y, color, count = 10) {
+    if (state.particles.length > 90) return;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 28 + Math.random() * 68;
@@ -2068,6 +2069,29 @@
         playButtonSound();
         alignSextant();
       });
+    }
+
+    // Mobile-friendly touch controls (press & hold supported)
+    const bindHold = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("pointerdown", () => { state.sextant.keys[key] = true; });
+      el.addEventListener("pointerup", () => { state.sextant.keys[key] = false; });
+      el.addEventListener("pointerleave", () => { state.sextant.keys[key] = false; });
+      el.addEventListener("pointercancel", () => { state.sextant.keys[key] = false; });
+    };
+    bindHold("mc-left", "arrowleft");
+    bindHold("mc-right", "arrowright");
+    bindHold("mc-up", "arrowup");
+    bindHold("mc-down", "arrowdown");
+    bindHold("mc-rot-l", "q");
+    bindHold("mc-rot-r", "e");
+    const mcAlign = document.getElementById("mc-align");
+    if (mcAlign) mcAlign.addEventListener("click", () => { playButtonSound(); alignSextant(); });
+
+    // Responsive ResizeObserver for smooth orientation & container resizing
+    if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+      new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
     }
 
     resetLevel();
