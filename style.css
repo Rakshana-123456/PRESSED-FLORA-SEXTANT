@@ -1,11 +1,11 @@
 :root {
-  --bg: #f4efe6;
-  --surface: #fffdf9;
-  --ink: #2c3528;
-  --muted: #6e7767;
-  --accent: #4c7c59;
-  --accent-hover: #3b6346;
-  --border: #d9d0c1;
+  --bg: #d9e7e4;
+  --surface: #f7f4ec;
+  --ink: #24332a;
+  --muted: #586c61;
+  --accent: #3d7a5e;
+  --accent-hover: #2f614a;
+  --border: #c2d1ca;
 }
 
 * {
@@ -18,7 +18,7 @@ html,
 body {
   height: 100%;
   font-family: Georgia, "Times New Roman", serif;
-  background-color: var(--bg);
+  background: linear-gradient(180deg, #e7f0ee 0%, #c8deda 100%);
   color: var(--ink);
 }
 
@@ -33,14 +33,14 @@ body {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 720px;
+  max-width: 960px;
   height: 100%;
   max-height: 860px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(44, 53, 40, 0.08);
+  box-shadow: 0 18px 48px rgba(24, 52, 46, 0.18);
 }
 
 .hud {
@@ -48,21 +48,22 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
+  padding: 10px 18px;
   border-bottom: 1px solid var(--border);
-  background: #faf6ee;
+  background: rgba(250, 248, 242, 0.92);
 }
 
 .hud-title {
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  color: #244034;
 }
 
 .hud-stats {
   display: flex;
   gap: 16px;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   color: var(--muted);
 }
 
@@ -73,7 +74,7 @@ body {
 button#reset-btn {
   padding: 6px 14px;
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: #fff;
   background: var(--accent);
   border: none;
@@ -89,9 +90,9 @@ button#reset-btn:hover {
 .canvas-container {
   position: relative;
   flex: 1;
-  min-height: 260px;
+  min-height: 320px;
   width: 100%;
-  background: #ede6d8;
+  background: #a8d2d8;
 }
 
 canvas#gameCanvas {
@@ -103,10 +104,10 @@ canvas#gameCanvas {
 }
 
 .hud-footer {
-  padding: 10px 16px;
+  padding: 9px 16px;
   text-align: center;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--muted);
   border-top: 1px solid var(--border);
-  background: #faf6ee;
+  background: rgba(250, 248, 242, 0.92);
 }

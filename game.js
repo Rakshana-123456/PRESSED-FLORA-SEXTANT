@@ -9,7 +9,7 @@
   const statusEl = document.getElementById("status-text");
   const resetBtn = document.getElementById("reset-btn");
 
-  // --- Game State ---
+  // --- Game & Scene State ---
   const state = {
     level: 1,
     moves: 0,
@@ -20,11 +20,48 @@
     lastTime: 0,
     time: 0,
     rafId: null,
+    clouds: [],
+    shoals: [],
+    motes: [],
+    sparkles: [],
   };
 
-  // --- Tile Helpers ---
-  // Each tile is a simple placeholder botanical segment:
-  // type: "straight" | "corner" | "root" | "bloom"
+  // --- Ambient Scene Entities ---
+  function initSceneEntities() {
+    state.clouds = [
+      { x: 0.1, y: 0.12, scale: 1.0, speed: 0.008 },
+      { x: 0.48, y: 0.08, scale: 1.25, speed: 0.0055 },
+      { x: 0.82, y: 0.16, scale: 0.85, speed: 0.011 },
+    ];
+
+    // Moving shoals across distinct ocean lanes
+    state.shoals = [
+      { lane: 0, x: 0.12, speed: 0.032, dir: 1, count: 7, color: "#f6d88b", phase: 0.4 },
+      { lane: 1, x: 0.78, speed: 0.025, dir: -1, count: 9, color: "#e8a598", phase: 1.8 },
+      { lane: 2, x: 0.35, speed: 0.04, dir: 1, count: 6, color: "#d5f2ea", phase: 3.1 },
+      { lane: 3, x: 0.62, speed: 0.021, dir: -1, count: 10, color: "#f7e3a8", phase: 4.5 },
+    ];
+
+    // Floating sunlit dust / pollen motes inside the glass conservatory
+    state.motes = Array.from({ length: 28 }, (_, i) => ({
+      x: (i * 0.37) % 1,
+      y: (i * 0.53) % 1,
+      r: 1.2 + (i % 4) * 0.65,
+      speedY: 0.008 + (i % 5) * 0.003,
+      drift: 0.5 + (i % 7) * 0.3,
+      phase: i * 1.1,
+    }));
+
+    // Shimmering ocean surface sparkles
+    state.sparkles = Array.from({ length: 22 }, (_, i) => ({
+      x: ((i * 0.29) + 0.05) % 1,
+      laneOffset: (i % 6) / 6,
+      phase: i * 0.9,
+      size: 1.5 + (i % 3) * 0.9,
+    }));
+  }
+
+  // --- Puzzle Board ---
   function createBoard(size) {
     const types = ["straight", "corner"];
     const tiles = [];
@@ -40,8 +77,8 @@
           row,
           col,
           type,
-          rotation, // target 90deg step (0..3)
-          angle: (rotation * Math.PI) / 2, // smoothed render angle
+          rotation,
+          angle: (rotation * Math.PI) / 2,
         });
       }
     }
@@ -54,7 +91,7 @@
     state.tiles = createBoard(state.gridSize);
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
-    statusEl.textContent = "Click or tap any tile to rotate its stem.";
+    statusEl.textContent = "Click or tap any tile on the glass table to rotate its stem.";
   }
 
   // --- Responsive Canvas Sizing ---
@@ -70,16 +107,15 @@
     canvas.width = Math.floor(state.viewport.width * dpr);
     canvas.height = Math.floor(state.viewport.height * dpr);
 
-    // Compute centered square board with padding
-    const padding = 24;
-    const usableW = state.viewport.width - padding * 2;
-    const usableH = state.viewport.height - padding * 2;
-    const boardSize = Math.max(120, Math.min(usableW, usableH));
+    // Center the glass puzzle table inside the conservatory
+    const usableW = state.viewport.width * 0.62;
+    const usableH = state.viewport.height * 0.56;
+    const boardSize = Math.max(140, Math.min(usableW, usableH, 380));
 
     state.board.size = boardSize;
     state.board.cellSize = boardSize / state.gridSize;
     state.board.x = (state.viewport.width - boardSize) / 2;
-    state.board.y = (state.viewport.height - boardSize) / 2;
+    state.board.y = state.viewport.height * 0.28 + (state.viewport.height * 0.56 - boardSize) / 2;
   }
 
   // --- Input Handling ---
@@ -107,11 +143,33 @@
     movesEl.textContent = String(state.moves);
   }
 
-  // --- Game Loop: Update & Render ---
+  // --- Update Loop ---
   function update(dt) {
     state.time += dt;
 
-    // Smoothly ease each tile's visual rotation toward its target angle
+    // Clouds
+    for (const c of state.clouds) {
+      c.x += c.speed * dt;
+      if (c.x > 1.2) c.x = -0.2;
+    }
+
+    // Moving shoals
+    for (const s of state.shoals) {
+      s.x += s.speed * s.dir * dt;
+      if (s.dir > 0 && s.x > 1.18) s.x = -0.18;
+      if (s.dir < 0 && s.x < -0.18) s.x = 1.18;
+    }
+
+    // Floating dust / pollen motes
+    for (const m of state.motes) {
+      m.y -= m.speedY * dt;
+      if (m.y < -0.05) {
+        m.y = 1.05;
+        m.x = (m.x + 0.27) % 1;
+      }
+    }
+
+    // Smooth tile rotation easing
     const speed = 12;
     for (const tile of state.tiles) {
       const target = (tile.rotation * Math.PI) / 2;
@@ -124,6 +182,358 @@
     }
   }
 
+  // --- Background: Sky, Sun & Clouds ---
+  function drawSkyAndClouds(w, h, horizonY) {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+    skyGrad.addColorStop(0, "#8bc7d4");
+    skyGrad.addColorStop(0.55, "#cce7e8");
+    skyGrad.addColorStop(1, "#f7ebd2");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, horizonY + 2);
+
+    // Warm sun glow
+    const sunX = w * 0.72;
+    const sunY = h * 0.16;
+    const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, Math.min(w, h) * 0.28);
+    sunGlow.addColorStop(0, "rgba(255, 250, 224, 0.95)");
+    sunGlow.addColorStop(0.35, "rgba(255, 236, 185, 0.45)");
+    sunGlow.addColorStop(1, "rgba(255, 236, 185, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft drifting clouds
+    ctx.fillStyle = "rgba(255, 253, 246, 0.65)";
+    for (const c of state.clouds) {
+      const cx = c.x * w;
+      const cy = c.y * h;
+      const r = 24 * c.scale;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx + r * 1.75, cy, r * 0.7, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.8, cy + r * 0.1, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // --- Ocean Lanes & Moving Shoals ---
+  function drawOceanLanes(w, h, horizonY) {
+    const seaH = h - horizonY;
+    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    seaGrad.addColorStop(0, "#4ea6b4");
+    seaGrad.addColorStop(0.35, "#2f8699");
+    seaGrad.addColorStop(0.75, "#1f6578");
+    seaGrad.addColorStop(1, "#164959");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, horizonY, w, seaH);
+
+    // 4 stylized curved ocean lanes
+    const laneCount = 4;
+    const laneTops = Array.from({ length: laneCount }, (_, i) => horizonY + (seaH * (i + 0.35)) / (laneCount + 0.2));
+
+    for (let i = 0; i < laneCount; i++) {
+      const baseY = laneTops[i];
+      const amp = 4 + i * 1.8;
+      const freq = 0.008 - i * 0.0008;
+      const phase = state.time * (0.9 + i * 0.25) + i * 1.4;
+
+      ctx.beginPath();
+      ctx.moveTo(0, baseY);
+      for (let x = 0; x <= w; x += 24) {
+        const y = baseY + Math.sin(x * freq + phase) * amp;
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(218, 246, 248, ${0.22 + i * 0.05})`;
+      ctx.lineWidth = 2 + i * 0.7;
+      ctx.stroke();
+
+      // Secondary translucent lane band
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 24) {
+        const y = baseY + 12 + Math.sin(x * freq + phase + 0.9) * (amp * 0.8);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(116, 209, 214, ${0.14})`;
+      ctx.lineWidth = 10 + i * 3;
+      ctx.stroke();
+    }
+
+    // Moving shoals of shimmering fish swimming along the ocean lanes
+    for (const s of state.shoals) {
+      const laneY = laneTops[s.lane] + 10;
+      const headX = s.x * w;
+
+      for (let i = 0; i < s.count; i++) {
+        const offsetX = -i * 14 * s.dir + Math.sin(state.time * 2 + i + s.phase) * 3;
+        const offsetY =
+          Math.sin(i * 1.2 + state.time * 3 + s.phase) * 6 +
+          ((i % 3) - 1) * 6;
+        const fx = headX + offsetX;
+        const fy = laneY + offsetY;
+        const size = 5 + (i % 2) * 1.5;
+
+        ctx.save();
+        ctx.translate(fx, fy);
+        if (s.dir < 0) ctx.scale(-1, 1);
+
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = 0.78 - i * 0.04;
+
+        // Fish body
+        ctx.beginPath();
+        ctx.ellipse(0, 0, size, size * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tail
+        const wag = Math.sin(state.time * 10 + i * 1.5) * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.8, 0);
+        ctx.lineTo(-size * 1.5, -size * 0.45 + wag);
+        ctx.lineTo(-size * 1.5, size * 0.45 + wag);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    // Surface sparkles
+    for (const sp of state.sparkles) {
+      const twinkle = 0.35 + 0.65 * Math.max(0, Math.sin(state.time * 2.8 + sp.phase));
+      const sx = sp.x * w;
+      const sy = horizonY + 12 + sp.laneOffset * (seaH * 0.75);
+      ctx.fillStyle = `rgba(255, 252, 232, ${twinkle * 0.75})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sp.size * twinkle, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // --- Glass Conservatory Architecture ---
+  function drawConservatoryFrame(w, h) {
+    // Diagonal sunbeams through the glass dome
+    ctx.save();
+    const beamGrad = ctx.createLinearGradient(w * 0.75, 0, w * 0.25, h);
+    beamGrad.addColorStop(0, "rgba(255, 248, 214, 0.22)");
+    beamGrad.addColorStop(0.6, "rgba(255, 248, 214, 0.05)");
+    beamGrad.addColorStop(1, "rgba(255, 248, 214, 0)");
+    ctx.fillStyle = beamGrad;
+
+    ctx.beginPath();
+    ctx.moveTo(w * 0.56, 0);
+    ctx.lineTo(w * 0.78, 0);
+    ctx.lineTo(w * 0.45, h);
+    ctx.lineTo(w * 0.16, h);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(w * 0.82, 0);
+    ctx.lineTo(w * 0.96, 0);
+    ctx.lineTo(w * 0.72, h);
+    ctx.lineTo(w * 0.54, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Iron/sage conservatory ribs (arched dome)
+    ctx.save();
+    ctx.strokeStyle = "#314d43";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.04, h);
+    ctx.quadraticCurveTo(w * 0.04, h * 0.06, w * 0.5, h * 0.03);
+    ctx.quadraticCurveTo(w * 0.96, h * 0.06, w * 0.96, h);
+    ctx.stroke();
+
+    // Inner glass pane highlight
+    ctx.strokeStyle = "rgba(235, 250, 248, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.055, h);
+    ctx.quadraticCurveTo(w * 0.055, h * 0.075, w * 0.5, h * 0.045);
+    ctx.quadraticCurveTo(w * 0.945, h * 0.075, w * 0.945, h);
+    ctx.stroke();
+
+    // Vertical arched mullions
+    ctx.strokeStyle = "rgba(49, 77, 67, 0.58)";
+    ctx.lineWidth = 3;
+    const ribs = [0.2, 0.35, 0.5, 0.65, 0.8];
+    for (const r of ribs) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, h * 0.03);
+      ctx.quadraticCurveTo(w * (0.5 + (r - 0.5) * 1.15), h * 0.14, w * r, h);
+      ctx.stroke();
+    }
+
+    // Horizontal glazing bars
+    const bars = [0.18, 0.38];
+    ctx.lineWidth = 2.5;
+    for (const b of bars) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.04, h * b);
+      ctx.quadraticCurveTo(w * 0.5, h * (b - 0.03), w * 0.96, h * b);
+      ctx.stroke();
+    }
+
+    // Brass accent crest at dome apex
+    ctx.fillStyle = "#c9a66b";
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.03, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Conservatory stone terrace ledge along the bottom
+    const ledgeH = Math.max(36, h * 0.085);
+    const ledgeGrad = ctx.createLinearGradient(0, h - ledgeH, 0, h);
+    ledgeGrad.addColorStop(0, "#e5dec9");
+    ledgeGrad.addColorStop(1, "#c8bea4");
+    ctx.fillStyle = ledgeGrad;
+    ctx.fillRect(0, h - ledgeH, w, ledgeH);
+
+    ctx.strokeStyle = "#9c9278";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, h - ledgeH);
+    ctx.lineTo(w, h - ledgeH);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // --- Botanical Plants & Hanging Vines ---
+  function drawLeaf(x, y, length, width, angle, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
+    ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
+    ctx.fill();
+
+    // Subtle central vein
+    ctx.strokeStyle = "rgba(255, 255, 240, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(2, 0);
+    ctx.lineTo(length * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPlantCluster(baseX, baseY, scale, flip = 1) {
+    const sway = Math.sin(state.time * 1.4 + baseX * 0.02) * 0.06;
+
+    // Terracotta pot
+    ctx.save();
+    ctx.translate(baseX, baseY);
+    ctx.fillStyle = "#b87654";
+    ctx.beginPath();
+    ctx.moveTo(-22 * scale, -28 * scale);
+    ctx.lineTo(22 * scale, -28 * scale);
+    ctx.lineTo(16 * scale, 0);
+    ctx.lineTo(-16 * scale, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#c98562";
+    ctx.fillRect(-25 * scale, -34 * scale, 50 * scale, 8 * scale);
+    ctx.restore();
+
+    // Layered leaves
+    const leafSpecs = [
+      { angle: -1.9, len: 74, wid: 20, color: "#2d5f47" },
+      { angle: -1.5, len: 88, wid: 22, color: "#3d7a5e" },
+      { angle: -1.1, len: 70, wid: 19, color: "#4f946f" },
+      { angle: -2.2, len: 56, wid: 16, color: "#3c7557" },
+      { angle: -0.75, len: 62, wid: 17, color: "#589f74" },
+    ];
+
+    for (const lf of leafSpecs) {
+      drawLeaf(
+        baseX,
+        baseY - 30 * scale,
+        lf.len * scale,
+        lf.wid * scale,
+        lf.angle * (flip > 0 ? 1 : -1) + (flip < 0 ? Math.PI : 0) + sway,
+        lf.color
+      );
+    }
+
+    // Small blooming flower stem
+    const bx = baseX + Math.sin(sway * 2) * 8 * flip;
+    const by = baseY - 88 * scale;
+    ctx.strokeStyle = "#3f7d58";
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - 30 * scale);
+    ctx.quadraticCurveTo(baseX + 10 * flip * scale, baseY - 58 * scale, bx, by);
+    ctx.stroke();
+
+    ctx.fillStyle = "#e07a8d";
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 + state.time * 0.2;
+      ctx.beginPath();
+      ctx.arc(bx + Math.cos(a) * 6 * scale, by + Math.sin(a) * 6 * scale, 5.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#f4d35e";
+    ctx.beginPath();
+    ctx.arc(bx, by, 4 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawHangingVine(x, y, length) {
+    const sway = Math.sin(state.time * 1.1 + x * 0.03) * 10;
+    ctx.strokeStyle = "#3a6e53";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + sway * 0.6, y + length * 0.5, x + sway, y + length);
+    ctx.stroke();
+
+    const steps = 5;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const vx = x + sway * t * t;
+      const vy = y + length * t;
+      const side = i % 2 === 0 ? 1 : -1;
+      drawLeaf(vx, vy, 18, 7, side > 0 ? 0.55 : Math.PI - 0.55, i % 2 === 0 ? "#4e8f6b" : "#3b7556");
+    }
+  }
+
+  function drawBotanicals(w, h) {
+    const ledgeY = h - Math.max(36, h * 0.085) + 12;
+
+    // Hanging vines from the upper conservatory arches
+    drawHangingVine(w * 0.14, h * 0.14, h * 0.2);
+    drawHangingVine(w * 0.26, h * 0.08, h * 0.15);
+    drawHangingVine(w * 0.74, h * 0.08, h * 0.16);
+    drawHangingVine(w * 0.86, h * 0.14, h * 0.22);
+
+    // Potted botanical clusters framing the puzzle table
+    drawPlantCluster(w * 0.11, ledgeY, Math.min(1.15, w / 680), 1);
+    drawPlantCluster(w * 0.89, ledgeY, Math.min(1.15, w / 680), -1);
+  }
+
+  // --- Floating Sunlit Motes ---
+  function drawMotes(w, h) {
+    for (const m of state.motes) {
+      const mx = m.x * w + Math.sin(state.time * m.drift + m.phase) * 14;
+      const my = m.y * h;
+      const alpha = 0.25 + 0.35 * Math.sin(state.time * 1.8 + m.phase);
+      ctx.fillStyle = `rgba(255, 250, 220, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // --- Puzzle Board on Frosted Glass Table ---
   function drawTile(tile) {
     const { x: bx, y: by, cellSize } = state.board;
     const cx = bx + tile.col * cellSize + cellSize / 2;
@@ -132,12 +542,12 @@
     const inner = cellSize - pad * 2;
     const half = inner / 2;
 
-    // Tile background
     ctx.save();
     ctx.translate(cx, cy);
 
-    ctx.fillStyle = "#fcfaf4";
-    ctx.strokeStyle = "#cfc5b2";
+    // Frosted botanical glass tile
+    ctx.fillStyle = "rgba(252, 250, 244, 0.86)";
+    ctx.strokeStyle = "rgba(182, 198, 188, 0.9)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(-half, -half, inner, inner, 8);
@@ -146,7 +556,7 @@
 
     // Rotate stem artwork
     ctx.rotate(tile.angle);
-    ctx.strokeStyle = "#4c7c59";
+    ctx.strokeStyle = "#3f7a58";
     ctx.lineWidth = Math.max(4, cellSize * 0.1);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -167,7 +577,6 @@
     }
     ctx.stroke();
 
-    // Decorative node for root and bloom
     if (tile.type === "root") {
       ctx.fillStyle = "#7a5c3e";
       ctx.beginPath();
@@ -188,25 +597,44 @@
     ctx.restore();
   }
 
-  function render() {
-    const { width, height, dpr } = state.viewport;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Clear canvas with soft parchment background
-    ctx.fillStyle = "#ede6d8";
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle board frame
+  function drawPuzzleTable() {
     const { x, y, size } = state.board;
-    ctx.fillStyle = "#e2d8c5";
+
+    // Soft glass table shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(22, 54, 52, 0.22)";
     ctx.beginPath();
-    ctx.roundRect(x - 8, y - 8, size + 16, size + 16, 12);
+    ctx.roundRect(x - 10, y - 6, size + 24, size + 24, 16);
     ctx.fill();
 
-    // Draw all tiles
+    // Frosted conservatory table surface
+    ctx.fillStyle = "rgba(244, 249, 246, 0.58)";
+    ctx.strokeStyle = "rgba(201, 166, 107, 0.9)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x - 10, y - 10, size + 20, size + 20, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
     for (const tile of state.tiles) {
       drawTile(tile);
     }
+  }
+
+  // --- Main Render ---
+  function render() {
+    const { width: w, height: h, dpr } = state.viewport;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const horizonY = h * 0.44;
+
+    drawSkyAndClouds(w, h, horizonY);
+    drawOceanLanes(w, h, horizonY);
+    drawConservatoryFrame(w, h);
+    drawBotanicals(w, h);
+    drawMotes(w, h);
+    drawPuzzleTable();
   }
 
   function gameLoop(timestamp) {
@@ -222,6 +650,7 @@
 
   // --- Bootstrap ---
   function init() {
+    initSceneEntities();
     window.addEventListener("resize", resizeCanvas);
     canvas.addEventListener("pointerdown", onPointerDown);
     resetBtn.addEventListener("click", resetLevel);
