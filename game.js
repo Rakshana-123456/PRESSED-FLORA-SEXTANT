@@ -24,6 +24,18 @@
     shoals: [],
     motes: [],
     sparkles: [],
+    // Interactive pressed-flora sextant
+    sextant: {
+      x: 0.5, // normalized viewport coords
+      y: 0.22,
+      angle: 0, // radians
+      targetAngle: -0.35, // sun bearing target
+      aligned: false,
+      dragging: false,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      keys: {},
+    },
   };
 
   // --- Ambient Scene Entities ---
@@ -89,9 +101,13 @@
   function resetLevel() {
     state.moves = 0;
     state.tiles = createBoard(state.gridSize);
+    state.sextant.x = 0.5;
+    state.sextant.y = 0.22;
+    state.sextant.angle = 0;
+    state.sextant.aligned = false;
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
-    statusEl.textContent = "Click or tap any tile on the glass table to rotate its stem.";
+    statusEl.textContent = "Sextant: Drag or WASD/Arrows to move · Q/E or Scroll to rotate · Space/Enter to align · R to reset";
   }
 
   // --- Responsive Canvas Sizing ---
@@ -118,7 +134,49 @@
     state.board.y = state.viewport.height * 0.28 + (state.viewport.height * 0.56 - boardSize) / 2;
   }
 
-  // --- Input Handling ---
+  // --- Input Handling (Mouse & Keyboard) ---
+  function getSextantScreenPos() {
+    return {
+      x: state.sextant.x * state.viewport.width,
+      y: state.sextant.y * state.viewport.height,
+    };
+  }
+
+  function isPointOnSextant(x, y) {
+    const pos = getSextantScreenPos();
+    const dx = x - pos.x;
+    const dy = y - pos.y;
+    return Math.hypot(dx, dy) <= 56;
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function updateSextantAlignment() {
+    const { width: w, height: h } = state.viewport;
+    const sx = state.sextant.x * w;
+    const sy = state.sextant.y * h;
+    const sunX = w * 0.72;
+    const sunY = h * 0.16;
+
+    // Bearing from sextant to the sun beacon
+    const bearing = Math.atan2(sunY - sy, sunX - sx);
+    state.sextant.targetAngle = bearing;
+
+    const diff = Math.abs(normalizeAngle(state.sextant.angle - bearing));
+    state.sextant.aligned = diff < 0.08;
+  }
+
+  function alignSextant() {
+    updateSextantAlignment();
+    state.sextant.angle = state.sextant.targetAngle;
+    state.sextant.aligned = true;
+    statusEl.textContent = "Sextant aligned with the sun beacon!";
+  }
+
   function getTileAtPointer(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const x = clientX - rect.left;
@@ -135,12 +193,72 @@
   }
 
   function onPointerDown(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+
+    // Check sextant drag first
+    if (isPointOnSextant(x, y)) {
+      const pos = getSextantScreenPos();
+      state.sextant.dragging = true;
+      state.sextant.dragOffsetX = x - pos.x;
+      state.sextant.dragOffsetY = y - pos.y;
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+
     const tile = getTileAtPointer(event.clientX, event.clientY);
     if (!tile) return;
 
     tile.rotation += 1;
     state.moves += 1;
     movesEl.textContent = String(state.moves);
+  }
+
+  function onPointerMove(event) {
+    if (!state.sextant.dragging) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left - state.sextant.dragOffsetX;
+    const y = event.clientY - rect.top - state.sextant.dragOffsetY;
+
+    state.sextant.x = Math.max(0.08, Math.min(0.92, x / state.viewport.width));
+    state.sextant.y = Math.max(0.08, Math.min(0.9, y / state.viewport.height));
+    updateSextantAlignment();
+  }
+
+  function onPointerUp(event) {
+    if (!state.sextant.dragging) return;
+    state.sextant.dragging = false;
+    try {
+      canvas.releasePointerCapture(event.pointerId);
+    } catch (_) {
+      // Ignore if pointer capture is already released
+    }
+  }
+
+  function onWheel(event) {
+    event.preventDefault();
+    const step = event.deltaY > 0 ? 0.08 : -0.08;
+    state.sextant.angle += step;
+    updateSextantAlignment();
+  }
+
+  function onKeyDown(event) {
+    const key = event.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+      event.preventDefault();
+    }
+    state.sextant.keys[key] = true;
+
+    if (key === " " || key === "enter") {
+      alignSextant();
+    } else if (key === "r") {
+      resetLevel();
+    }
+  }
+
+  function onKeyUp(event) {
+    state.sextant.keys[event.key.toLowerCase()] = false;
   }
 
   // --- Update Loop ---
@@ -179,6 +297,40 @@
       } else {
         tile.angle = target;
       }
+    }
+
+    // Keyboard movement & rotation for the pressed-flora sextant
+    const k = state.sextant.keys;
+    const moveSpeed = 0.34;
+    const rotSpeed = 1.65;
+    let moved = false;
+
+    if (k.arrowleft || k.a) {
+      state.sextant.x = Math.max(0.08, state.sextant.x - moveSpeed * dt);
+      moved = true;
+    }
+    if (k.arrowright || k.d) {
+      state.sextant.x = Math.min(0.92, state.sextant.x + moveSpeed * dt);
+      moved = true;
+    }
+    if (k.arrowup || k.w) {
+      state.sextant.y = Math.max(0.08, state.sextant.y - moveSpeed * dt);
+      moved = true;
+    }
+    if (k.arrowdown || k.s) {
+      state.sextant.y = Math.min(0.9, state.sextant.y + moveSpeed * dt);
+      moved = true;
+    }
+    if (k.q) {
+      state.sextant.angle -= rotSpeed * dt;
+      moved = true;
+    }
+    if (k.e) {
+      state.sextant.angle += rotSpeed * dt;
+      moved = true;
+    }
+    if (moved) {
+      updateSextantAlignment();
     }
   }
 
@@ -622,6 +774,99 @@
     }
   }
 
+  // --- Pressed-Flora Sextant ---
+  function drawSextant() {
+    const { x, y } = getSextantScreenPos();
+    const s = state.sextant;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Alignment sightline beam when aligned with the sun beacon
+    if (s.aligned) {
+      ctx.save();
+      ctx.rotate(s.angle);
+      const beam = ctx.createLinearGradient(0, 0, 260, 0);
+      beam.addColorStop(0, "rgba(255, 232, 130, 0.85)");
+      beam.addColorStop(1, "rgba(255, 232, 130, 0)");
+      ctx.strokeStyle = beam;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(260, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Soft ambient halo
+    ctx.fillStyle = s.aligned
+      ? "rgba(255, 224, 120, 0.28)"
+      : "rgba(30, 62, 54, 0.14)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotate sextant assembly
+    ctx.rotate(s.angle);
+
+    // Brass graduated arc (limbus)
+    const r = 46;
+    ctx.strokeStyle = s.aligned ? "#f2cc6c" : "#c9a66b";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -0.58, 0.58);
+    ctx.stroke();
+
+    // Degree tick marks
+    ctx.strokeStyle = "#4d3c23";
+    ctx.lineWidth = 1.5;
+    for (let i = -5; i <= 5; i++) {
+      const a = i * 0.1;
+      const inner = i % 2 === 0 ? r - 7 : r - 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * (r + 2), Math.sin(a) * (r + 2));
+      ctx.stroke();
+    }
+
+    // Frame struts
+    ctx.strokeStyle = "#b59056";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(-0.55) * r, Math.sin(-0.55) * r);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(0.55) * r, Math.sin(0.55) * r);
+    ctx.stroke();
+
+    // Pressed-flora leaf inlay inside the frame
+    ctx.fillStyle = "rgba(79, 148, 111, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.quadraticCurveTo(26, -12, 38, 0);
+    ctx.quadraticCurveTo(26, 12, 10, 0);
+    ctx.fill();
+
+    // Sighting arm / index pointer
+    ctx.strokeStyle = s.aligned ? "#fff5c2" : "#314d43";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-12, 0);
+    ctx.lineTo(r + 14, 0);
+    ctx.stroke();
+
+    // Pivot jewel
+    ctx.fillStyle = s.aligned ? "#f4d35e" : "#d96b83";
+    ctx.strokeStyle = "#4d3c23";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   // --- Main Render ---
   function render() {
     const { width: w, height: h, dpr } = state.viewport;
@@ -635,6 +880,7 @@
     drawBotanicals(w, h);
     drawMotes(w, h);
     drawPuzzleTable();
+    drawSextant();
   }
 
   function gameLoop(timestamp) {
@@ -652,11 +898,18 @@
   function init() {
     initSceneEntities();
     window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
     canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     resetBtn.addEventListener("click", resetLevel);
 
     resetLevel();
     resizeCanvas();
+    updateSextantAlignment();
     state.rafId = requestAnimationFrame(gameLoop);
   }
 
