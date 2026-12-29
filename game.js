@@ -5,8 +5,12 @@
   const ctx = canvas.getContext("2d");
 
   const levelEl = document.getElementById("level");
+  const scoreEl = document.getElementById("score");
+  const livesEl = document.getElementById("lives");
   const movesEl = document.getElementById("moves");
   const timerEl = document.getElementById("timer");
+  const contamBarEl = document.getElementById("contamination-bar");
+  const contamPctEl = document.getElementById("contamination-pct");
   const statusEl = document.getElementById("status-text");
   const resetBtn = document.getElementById("reset-btn");
   const nextBtn = document.getElementById("next-btn");
@@ -104,6 +108,9 @@
   // --- Game & Scene State ---
   const state = {
     level: 1,
+    score: 0,
+    lives: 3,
+    contamination: 0, // 0..100
     moves: 0,
     gridSize: 4,
     tiles: [],
@@ -297,10 +304,31 @@
     }
 
     if (audio.lastStatus !== state.validationStatus) {
-      if (state.validationStatus === "success") playSuccessSound();
-      else if (state.validationStatus === "failure" && state.moves > 0) playFailureSound();
+      if (state.validationStatus === "success") {
+        state.score += 150 * state.level;
+        playSuccessSound();
+      } else if (state.validationStatus === "failure" && state.moves > 0) {
+        playFailureSound();
+      }
       audio.lastStatus = state.validationStatus;
     }
+    syncHud();
+  }
+
+  function syncHud() {
+    if (levelEl) levelEl.textContent = state.level >= 4 ? `${state.level} (BOSS)` : String(state.level);
+    if (scoreEl) scoreEl.textContent = String(state.score);
+    if (livesEl) livesEl.textContent = "♥".repeat(Math.max(0, state.lives)) + "♡".repeat(Math.max(0, 3 - state.lives));
+    if (movesEl) {
+      movesEl.textContent =
+        state.maxMoves === null ? "∞" : String(Math.max(0, state.maxMoves - state.moves));
+    }
+    if (timerEl) {
+      timerEl.textContent = state.timeLeft === null ? "∞" : `${Math.ceil(state.timeLeft)}s`;
+    }
+    const pct = Math.round(Math.max(0, Math.min(100, state.contamination)));
+    if (contamPctEl) contamPctEl.textContent = `${pct}%`;
+    if (contamBarEl) contamBarEl.style.width = `${pct}%`;
   }
 
   function createBoard(size) {
@@ -447,15 +475,12 @@
     state.contaminatedTimer = 0;
     state.timedOut = false;
     state.outOfMoves = false;
+    state.contamination = 0;
     state.timeLeft = state.level === 1 ? null : state.level === 2 ? 45 : state.level === 3 ? 60 : 40;
     state.maxMoves = state.level === 1 ? null : state.level === 2 ? 18 : state.level === 3 ? 24 : 26;
-    if (timerEl) {
-      timerEl.textContent = state.timeLeft === null ? "∞" : `${Math.ceil(state.timeLeft)}s`;
-    }
-    levelEl.textContent = state.level >= 4 ? `${state.level} (BOSS)` : String(state.level);
-    movesEl.textContent = state.maxMoves === null ? "0" : `0/${state.maxMoves}`;
     resizeCanvas();
     evaluateRails();
+    syncHud();
   }
 
   function nextLevel() {
@@ -789,6 +814,7 @@
     const sporeBoost = state.level >= 4 ? 2.2 : 1 + (state.level - 1) * 0.35;
     const sx = state.sextant.x * state.viewport.width;
     const sy = state.sextant.y * state.viewport.height;
+    let touchingSpore = false;
     for (const sp of state.spores) {
       sp.x += sp.vx * sporeBoost * dt;
       if (sp.x > 1.12) sp.x = -0.12;
@@ -797,11 +823,23 @@
       const px = sp.x * state.viewport.width;
       const py = (sp.y + Math.sin(state.time * 1.3 + sp.phase) * 0.03) * state.viewport.height;
       if (Math.hypot(sx - px, sy - py) < sp.r + 28) {
+        touchingSpore = true;
         if (state.contaminatedTimer <= 0.1) playCollisionSound(true);
         state.contaminatedTimer = 1.8;
       }
     }
+    if (touchingSpore) {
+      state.contamination = Math.min(100, state.contamination + dt * 32);
+      if (state.contamination >= 100 && state.lives > 0) {
+        state.lives -= 1;
+        state.contamination = 25;
+        playFailureSound();
+      }
+    } else {
+      state.contamination = Math.max(0, state.contamination - dt * 10);
+    }
     state.contaminatedTimer = Math.max(0, state.contaminatedTimer - dt);
+    syncHud();
 
     // Temporary danger zones on higher levels (Level 2+)
     if (state.level >= 2 && !state.timedOut) {

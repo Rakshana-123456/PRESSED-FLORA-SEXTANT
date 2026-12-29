@@ -9,17 +9,46 @@
 <body>
   <div class="game-wrapper">
     <header class="hud">
-      <div class="hud-title">Pressed Flora · Conservatory</div>
-      <div class="hud-stats">
-        <span>Level: <strong id="level">1</strong></span>
-        <span>Moves: <strong id="moves">0</strong></span>
-        <span>Time: <strong id="timer">∞</strong></span>
+      <div class="hud-top">
+        <div class="hud-title">Pressed Flora · Conservatory</div>
+        <div class="hud-actions">
+          <button id="audio-btn" type="button" class="btn-secondary">Sound: On</button>
+          <button id="boss-btn" type="button" class="btn-boss">Boss</button>
+          <button id="next-btn" type="button">Next Level</button>
+          <button id="reset-btn" type="button">Reset</button>
+        </div>
       </div>
-      <div style="display:flex; gap:8px;">
-        <button id="audio-btn" type="button" style="background:#4b7280;">Sound: On</button>
-        <button id="boss-btn" type="button" style="background:#8a3f56;">Boss</button>
-        <button id="next-btn" type="button">Next Level</button>
-        <button id="reset-btn" type="button">Reset</button>
+
+      <div class="hud-metrics" role="status" aria-live="polite">
+        <div class="metric">
+          <span class="metric-label">Level</span>
+          <strong id="level" class="metric-value">1</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Score</span>
+          <strong id="score" class="metric-value">0</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Lives</span>
+          <strong id="lives" class="metric-value lives-value">♥♥♥</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Moves Left</span>
+          <strong id="moves" class="metric-value">∞</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Timer</span>
+          <strong id="timer" class="metric-value">∞</strong>
+        </div>
+        <div class="metric metric-meter">
+          <div class="meter-head">
+            <span class="metric-label">Contamination</span>
+            <strong id="contamination-pct" class="metric-value">0%</strong>
+          </div>
+          <div class="meter-track">
+            <div id="contamination-bar" class="meter-fill" style="width: 0%;"></div>
+          </div>
+        </div>
       </div>
     </header>
 
