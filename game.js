@@ -24,6 +24,9 @@
     shoals: [],
     motes: [],
     sparkles: [],
+    // Game state for rail charge validation
+    conflicts: [],
+    allValid: false,
     // Interactive pressed-flora sextant
     sextant: {
       x: 0.5, // normalized viewport coords
@@ -73,10 +76,97 @@
     }));
   }
 
-  // --- Puzzle Board ---
+  // --- Puzzle Board: Charged Nodes, Rails & Alignment Rules ---
+  // Directions: 0 = North, 1 = East, 2 = South, 3 = West
+  const DIRS = [
+    { dr: -1, dc: 0, opp: 2 },
+    { dr: 0, dc: 1, opp: 3 },
+    { dr: 1, dc: 0, opp: 0 },
+    { dr: 0, dc: -1, opp: 1 },
+  ];
+
+  function getOpenSides(tile) {
+    let base = [];
+    if (tile.type === "straight") base = [0, 2];
+    else if (tile.type === "corner") base = [0, 1];
+    else if (tile.type === "root") base = [1];
+    else if (tile.type === "bloom") base = [3];
+    const r = ((tile.rotation % 4) + 4) % 4;
+    return base.map((side) => (side + r) % 4);
+  }
+
+  function getTileAt(row, col) {
+    return state.tiles.find((t) => t.row === row && t.col === col) || null;
+  }
+
+  // Evaluate connected rail networks and flag any rail shared by identical charges
+  function evaluateRails() {
+    const visited = new Set();
+    const conflictSet = new Set();
+    let anyConflict = false;
+
+    for (const tile of state.tiles) {
+      const key = `${tile.row},${tile.col}`;
+      if (visited.has(key)) continue;
+
+      // Flood-fill along mutually connected rails
+      const queue = [tile];
+      const component = [];
+      const chargesSeen = { solar: 0, lunar: 0 };
+      visited.add(key);
+
+      while (queue.length > 0) {
+        const cur = queue.shift();
+        component.push(cur);
+        if (cur.charge === "solar") chargesSeen.solar += 1;
+        if (cur.charge === "lunar") chargesSeen.lunar += 1;
+
+        const open = getOpenSides(cur);
+        for (const side of open) {
+          const d = DIRS[side];
+          const next = getTileAt(cur.row + d.dr, cur.col + d.dc);
+          if (!next) continue;
+          const nextOpen = getOpenSides(next);
+          if (!nextOpen.includes(d.opp)) continue;
+
+          const nKey = `${next.row},${next.col}`;
+          if (!visited.has(nKey)) {
+            visited.add(nKey);
+            queue.push(next);
+          }
+        }
+      }
+
+      // Alignment rule: prevent identical charges from touching the same rail
+      if (chargesSeen.solar > 1 || chargesSeen.lunar > 1) {
+        anyConflict = true;
+        for (const t of component) {
+          conflictSet.add(`${t.row},${t.col}`);
+        }
+      }
+    }
+
+    state.conflicts = conflictSet;
+    state.allValid = !anyConflict;
+
+    if (anyConflict) {
+      statusEl.textContent = "Rail conflict! Identical charges (+/+ or -/-) cannot share the same rail.";
+    } else {
+      statusEl.textContent = "Rails aligned! No identical charges share a rail. Rotate tiles or align the sextant.";
+    }
+  }
+
   function createBoard(size) {
     const types = ["straight", "corner"];
     const tiles = [];
+
+    // Place a balanced set of charged nodes (solar + / lunar -)
+    const charges = new Map([
+      ["0,0", "solar"],
+      ["0,3", "solar"],
+      ["3,0", "lunar"],
+      ["3,3", "lunar"],
+    ]);
 
     for (let row = 0; row < size; row++) {
       for (let col = 0; col < size; col++) {
@@ -84,11 +174,13 @@
         if (row === 0 && col === 0) type = "root";
         if (row === size - 1 && col === size - 1) type = "bloom";
 
+        const charge = charges.get(`${row},${col}`) || null;
         const rotation = Math.floor(Math.random() * 4);
         tiles.push({
           row,
           col,
           type,
+          charge,
           rotation,
           angle: (rotation * Math.PI) / 2,
         });
@@ -107,7 +199,7 @@
     state.sextant.aligned = false;
     levelEl.textContent = String(state.level);
     movesEl.textContent = String(state.moves);
-    statusEl.textContent = "Sextant: Drag or WASD/Arrows to move · Q/E or Scroll to rotate · Space/Enter to align · R to reset";
+    evaluateRails();
   }
 
   // --- Responsive Canvas Sizing ---
@@ -213,6 +305,7 @@
     tile.rotation += 1;
     state.moves += 1;
     movesEl.textContent = String(state.moves);
+    evaluateRails();
   }
 
   function onPointerMove(event) {
@@ -693,57 +786,79 @@
     const pad = cellSize * 0.08;
     const inner = cellSize - pad * 2;
     const half = inner / 2;
+    const isConflict = state.conflicts instanceof Set && state.conflicts.has(`${tile.row},${tile.col}`);
 
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Frosted botanical glass tile
-    ctx.fillStyle = "rgba(252, 250, 244, 0.86)";
-    ctx.strokeStyle = "rgba(182, 198, 188, 0.9)";
-    ctx.lineWidth = 2;
+    // Frosted botanical glass tile (warm red tint if rail has identical-charge conflict)
+    ctx.fillStyle = isConflict
+      ? "rgba(255, 224, 220, 0.92)"
+      : "rgba(252, 250, 244, 0.86)";
+    ctx.strokeStyle = isConflict
+      ? "#d45050"
+      : "rgba(182, 198, 188, 0.9)";
+    ctx.lineWidth = isConflict ? 2.5 : 2;
     ctx.beginPath();
     ctx.roundRect(-half, -half, inner, inner, 8);
     ctx.fill();
     ctx.stroke();
 
-    // Rotate stem artwork
+    // Rotate connecting rail / stem artwork
     ctx.rotate(tile.angle);
-    ctx.strokeStyle = "#3f7a58";
-    ctx.lineWidth = Math.max(4, cellSize * 0.1);
+    ctx.strokeStyle = isConflict ? "#c93b3b" : "#3f7a58";
+    ctx.lineWidth = Math.max(4, cellSize * 0.11);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
     ctx.beginPath();
     if (tile.type === "straight") {
-      ctx.moveTo(0, -half * 0.9);
-      ctx.lineTo(0, half * 0.9);
+      ctx.moveTo(0, -half * 0.98);
+      ctx.lineTo(0, half * 0.98);
     } else if (tile.type === "corner") {
-      ctx.moveTo(0, -half * 0.9);
-      ctx.quadraticCurveTo(0, 0, half * 0.9, 0);
+      ctx.moveTo(0, -half * 0.98);
+      ctx.quadraticCurveTo(0, 0, half * 0.98, 0);
     } else if (tile.type === "root") {
       ctx.moveTo(0, 0);
-      ctx.lineTo(half * 0.9, 0);
+      ctx.lineTo(half * 0.98, 0);
     } else if (tile.type === "bloom") {
-      ctx.moveTo(-half * 0.9, 0);
+      ctx.moveTo(-half * 0.98, 0);
       ctx.lineTo(0, 0);
     }
     ctx.stroke();
 
-    if (tile.type === "root") {
-      ctx.fillStyle = "#7a5c3e";
+    // Inner brass rail sheen
+    ctx.strokeStyle = isConflict
+      ? "rgba(255, 190, 180, 0.75)"
+      : "rgba(232, 212, 152, 0.55)";
+    ctx.lineWidth = Math.max(1.5, cellSize * 0.03);
+    ctx.stroke();
+
+    // Charged node badge (unrotated so +/- stays upright)
+    ctx.rotate(-tile.angle);
+    if (tile.charge) {
+      const pulse = 1 + Math.sin(state.time * 3.2) * (isConflict ? 0.12 : 0.05);
+      const r = cellSize * 0.17 * pulse;
+      const isSolar = tile.charge === "solar";
+
+      ctx.fillStyle = isConflict
+        ? "#e05252"
+        : isSolar
+          ? "#e8b94c"
+          : "#3b9aa6";
+      ctx.strokeStyle = "#fffdf6";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, cellSize * 0.14, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
-    } else if (tile.type === "bloom") {
-      const pulse = 1 + Math.sin(state.time * 3) * 0.08;
-      ctx.fillStyle = "#d96b83";
-      ctx.beginPath();
-      ctx.arc(0, 0, cellSize * 0.16 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f4d35e";
-      ctx.beginPath();
-      ctx.arc(0, 0, cellSize * 0.07 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.stroke();
+
+      // Charge symbol (+ for solar, - for lunar)
+      ctx.fillStyle = "#fffdf6";
+      ctx.font = `bold ${Math.max(11, Math.floor(cellSize * 0.22))}px Georgia, serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(isSolar ? "+" : "−", 0, 1);
     }
 
     ctx.restore();
