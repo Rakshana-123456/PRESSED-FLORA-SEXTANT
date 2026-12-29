@@ -16,6 +16,11 @@
   const nextBtn = document.getElementById("next-btn");
   const bossBtn = document.getElementById("boss-btn");
   const audioBtn = document.getElementById("audio-btn");
+  const puShieldBtn = document.getElementById("pu-shield");
+  const puSlowBtn = document.getElementById("pu-slow");
+  const puCleanseBtn = document.getElementById("pu-cleanse");
+  const puMovesBtn = document.getElementById("pu-moves");
+  const puAlignBtn = document.getElementById("pu-align");
 
   // --- Web Audio API Synthesizer (No External Files Needed) ---
   const audio = {
@@ -139,6 +144,8 @@
     timedOut: false,
     maxMoves: null, // move budget (null on Level 1 tutorial)
     outOfMoves: false,
+    shieldTimer: 0,
+    slowMoTimer: 0,
     particles: [],
     // Easy tutorial progress (Level 1)
     tutorial: {
@@ -718,8 +725,13 @@
       if (c.x > 1.2) c.x = -0.2;
     }
 
+    // Power-up timers
+    state.shieldTimer = Math.max(0, state.shieldTimer - dt);
+    state.slowMoTimer = Math.max(0, state.slowMoTimer - dt);
+    const timeScale = state.slowMoTimer > 0 ? 0.4 : 1;
+
     // Moving shoals (faster on higher levels, peak on boss)
-    const speedBoost = state.level >= 4 ? 2.15 : 1 + (state.level - 1) * 0.28;
+    const speedBoost = (state.level >= 4 ? 2.15 : 1 + (state.level - 1) * 0.28) * timeScale;
     for (const s of state.shoals) {
       s.x += s.speed * speedBoost * s.dir * dt;
       if (s.dir > 0 && s.x > 1.18) s.x = -0.18;
@@ -811,7 +823,7 @@
     }
 
     // Spore-drift contamination update & collision with sextant
-    const sporeBoost = state.level >= 4 ? 2.2 : 1 + (state.level - 1) * 0.35;
+    const sporeBoost = (state.level >= 4 ? 2.2 : 1 + (state.level - 1) * 0.35) * timeScale;
     const sx = state.sextant.x * state.viewport.width;
     const sy = state.sextant.y * state.viewport.height;
     let touchingSpore = false;
@@ -828,7 +840,7 @@
         state.contaminatedTimer = 1.8;
       }
     }
-    if (touchingSpore) {
+    if (touchingSpore && state.shieldTimer <= 0) {
       state.contamination = Math.min(100, state.contamination + dt * 32);
       if (state.contamination >= 100 && state.lives > 0) {
         state.lives -= 1;
@@ -1516,6 +1528,19 @@
     ctx.arc(0, 0, 56, 0, Math.PI * 2);
     ctx.fill();
 
+    // Active temporary shield ring
+    if (state.shieldTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(110, 224, 240, 0.9)";
+      ctx.fillStyle = "rgba(110, 224, 240, 0.16)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 64 + Math.sin(state.time * 8) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Rotate sextant assembly (smoothly eased)
     ctx.rotate(s.displayAngle);
 
@@ -1698,6 +1723,54 @@
       });
     }
     if (audioBtn) audioBtn.addEventListener("click", toggleAudio);
+    if (puShieldBtn) {
+      puShieldBtn.addEventListener("click", () => {
+        playButtonSound();
+        state.shieldTimer = 6;
+        const pos = getSextantScreenPos();
+        spawnParticles(pos.x, pos.y, "#7ce6f2", 14);
+        statusEl.textContent = "Shield active for 6s — spore contamination blocked!";
+      });
+    }
+    if (puSlowBtn) {
+      puSlowBtn.addEventListener("click", () => {
+        playButtonSound();
+        state.slowMoTimer = 6;
+        statusEl.textContent = "Slow-Mo active for 6s — shoals and spores slowed!";
+      });
+    }
+    if (puCleanseBtn) {
+      puCleanseBtn.addEventListener("click", () => {
+        playButtonSound();
+        state.contamination = 0;
+        state.contaminatedTimer = 0;
+        state.dangerZones = [];
+        const pos = getSextantScreenPos();
+        spawnParticles(pos.x, pos.y, "#7ae0a4", 18);
+        statusEl.textContent = "Contamination cleansed & danger zones cleared!";
+        syncHud();
+      });
+    }
+    if (puMovesBtn) {
+      puMovesBtn.addEventListener("click", () => {
+        playButtonSound();
+        if (state.maxMoves !== null) {
+          state.maxMoves += 5;
+          state.outOfMoves = false;
+          evaluateRails();
+          statusEl.textContent = "Added +5 extra moves to your budget!";
+          syncHud();
+        } else {
+          statusEl.textContent = "Tutorial level already has unlimited moves.";
+        }
+      });
+    }
+    if (puAlignBtn) {
+      puAlignBtn.addEventListener("click", () => {
+        playButtonSound();
+        alignSextant();
+      });
+    }
 
     resetLevel();
     resizeCanvas();
